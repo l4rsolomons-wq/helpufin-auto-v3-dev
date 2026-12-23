@@ -1,0 +1,4025 @@
+import {
+
+supabase,
+getAuthUser,
+getUserProfile,
+
+getInboxConversations,
+getConversationThread,
+sendConversationMessage,
+
+pinConversation,
+unpinConversation,
+archiveConversation,
+getConversationPreferences,
+
+updatePresence,
+getUserPresence,
+
+getMessageAttachments
+
+} from "../js/api.js";
+import { renderDashboardShell, renderDashboardPageHeading } from "./dashboard.js";
+import { toast } from "../js/ui.js";
+
+/* PHASE 6C — Messages reply draft persistence. Reuses the
+   SAME shared user-scoped draftStore foundation with its
+   own workflow name (hufa:draft:messageReply:<userId>).
+   ONLY the typed reply text is stored — no tokens, no auth
+   data, no attachments, no unrelated conversation data. */
+import {
+  saveDraft as saveMessageReplyDraftRecord,
+  loadDraft as loadMessageReplyDraftRecord,
+  clearDraft as clearMessageReplyDraftRecord
+} from "../js/draftStore.js";
+
+let realtimeChannel = null;
+let realtimeRefreshTimeout = null;
+let realtimeUnreadCountRefreshPending = false;
+let messagesPageContainer = null;
+let messagesPageObserver = null;
+let threadRequestGeneration = 0;
+let messageMenuHandlersInstalled = false;
+const portaledMessageMenus = new WeakMap();
+const openMessageMenus = new Set();
+let activeConversation = null;
+let mobileConversationViewRequested = false;
+const MESSAGES_INBOX_COLLAPSED_LIMIT = 4;
+let inboxConversationsExpanded = false;
+const threadScrollPositions = new Map();
+let searchDebounceTimer = null;
+let cachedInboxConversations = null;
+
+let threadLoading = false;
+const readUpdatesInFlight = new Set();
+const locallyHandledReadMessageIds = new Set();
+const observedIncomingMessageIds = new Set();
+
+let crmSearch = "";
+let crmFilter = "all";
+let senderDisplayName = "You";
+let currentMessagingUserId = null;
+let currentMessagingAccountType = "";
+const pendingMessagesByConversation = new Map();
+const crmLeadContextsByConversation = new Map();
+
+/* CRM "Message Lead" hand-off payload. Read
+once at page init (then removed from
+sessionStorage) and kept here so every
+loadMessages() run — including bounded
+retries — can still resolve the lead's
+canonical conversation. */
+let pendingCrmHandoff = null;
+
+/* Guards against a stale async loadMessages()
+render clobbering a newer one (e.g. direct
+refresh racing the realtime-triggered refresh
+after Mark Read writes to the messages table). */
+let loadSequence = 0;
+
+let conversationPrefs = [];
+
+/* =========================================
+PHASE 6C — MESSAGES REPLY DRAFT (draftStore)
+Persist each conversation's typed reply so it survives
+refresh / SPA navigation / thread re-renders until the
+reply is successfully sent. Reuses the shared user-scoped
+draftStore (hufa:draft:messageReply:<userId>) — no
+separate storage and no IndexedDB.
+
+Identity: the DOM id replyBox-<index> is deliberately NOT
+trusted (loadMessages() re-sorts the list, so an index can
+point at a different conversation). The project's own
+established stable identity — the buyer + vehicle pair
+(otherUser + latest.vehicle_id), the same pair used by
+activeConversation and the CRM hand-off matching — is used
+as the per-conversation draft key inside ONE draft record
+per user. A composite draft key was deliberately NOT used:
+draftStore's sanitizeKeyPart converts ':' to '_', which
+would break the existing purgeUserDrafts suffix matching on
+sign-out. Only plain string reply text is stored — no
+message ids, no tokens, no auth data, no attachments.
+========================================= */
+
+const MESSAGE_REPLY_DRAFT_WORKFLOW = "messageReply";
+
+let messageReplyDraftSaveTimer = null;
+
+/* Pending autosave context captured at input time
+(conversation identity + text) so a list re-sort between
+keystroke and save can never mis-associate text with the
+wrong conversation. */
+let messageReplyDraftPending = null;
+
+/* The conversation whose reply box is currently rendered.
+Tracked at thread render time (openConversation). */
+let messageReplyDraftActive = null;
+
+/* Same sanitization contract as draftStore's internal
+sanitizeKeyPart, applied to identity parts used as
+data-map keys. */
+function sanitizeMessageReplyDraftKeyPart(value){
+  const raw = String(value || "").trim();
+  if(!raw){ return ""; }
+  const cleaned =
+  raw.replace(/[^A-Za-z0-9-_]/g, "_").slice(0, 80);
+  return cleaned.replace(/^_+|_+$/g, "") || "";
+}
+
+/* Builds the stable per-conversation draft key from the
+project's buyer + vehicle pair. */
+function buildMessageReplyDraftKey(otherUserId, vehicleId){
+  const u =
+  sanitizeMessageReplyDraftKeyPart(otherUserId);
+  const v =
+  sanitizeMessageReplyDraftKeyPart(vehicleId);
+  if(!u || !v){ return ""; }
+  return `u_${u}_v_${v}`;
+}
+
+/* Resolves the stable identity of the conversation a
+replyBox-<index> currently belongs to. Returns "" when the
+index no longer resolves (list re-sorted/removed). */
+function messageReplyDraftKeyForIndex(index){
+  const conversation =
+  (window.currentConversations || [])[index];
+  if(!conversation){ return ""; }
+  return buildMessageReplyDraftKey(
+    conversation.otherUser,
+    conversation.latest?.vehicle_id
+  );
+}
+
+/* Allowlist guard: the reply draft data must be a plain
+object of safe conversation keys to string reply text.
+Anything else is rejected so unsafe data can never enter a
+textarea. */
+function isSafeMessageReplyDraftMap(value){
+  if(
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value)
+  ){
+    return false;
+  }
+  for(const key of Object.keys(value)){
+    if(
+      key !== sanitizeMessageReplyDraftKeyPart(key)
+    ){ return false; }
+    if(typeof value[key] !== "string"){ return false; }
+  }
+  return true;
+}
+
+/* Resolves the current authenticated user id via the SAME
+auth helper the rest of the messaging pipeline uses.
+Returns "" when signed out so no shared/anonymous draft
+can leak between users. */
+async function resolveMessageReplyDraftUserId(){
+  try{
+    const user = await getAuthUser();
+    const id = user?.id;
+    return typeof id === "string" && id ? id : "";
+  }catch(e){
+    return "";
+  }
+}
+
+/* Removes one conversation's entry from the user's reply
+draft map; clears the whole record when the map becomes
+empty so no unnecessary empty records are stored. */
+async function removeMessageReplyDraftEntry(userId, convKey){
+  try{
+    const map =
+    loadMessageReplyDraftRecord(
+      MESSAGE_REPLY_DRAFT_WORKFLOW,
+      userId
+    );
+    if(!isSafeMessageReplyDraftMap(map)){ return; }
+    if(
+      !Object.prototype.hasOwnProperty.call(map, convKey)
+    ){ return; }
+    delete map[convKey];
+    if(Object.keys(map).length){
+      saveMessageReplyDraftRecord(
+        MESSAGE_REPLY_DRAFT_WORKFLOW,
+        userId,
+        map
+      );
+    }else{
+      clearMessageReplyDraftRecord(
+        MESSAGE_REPLY_DRAFT_WORKFLOW,
+        userId
+      );
+    }
+  }catch(e){}
+}
+
+/* Persists the CURRENT reply text for the pending
+conversation. Prefers the live textarea value when it is
+non-empty (an empty live box right after a thread
+re-render must not wipe the captured text before the async
+restore lands). An empty textarea removes the entry
+instead of storing an empty record. Failures are silent
+and never block messaging. */
+async function persistMessageReplyDraftNow(){
+  try{
+    const pending = messageReplyDraftPending;
+    messageReplyDraftPending = null;
+    if(!pending || !pending.convKey){ return; }
+    let text =
+    typeof pending.text === "string" ? pending.text : "";
+    if(
+      messageReplyDraftActive &&
+      messageReplyDraftActive.convKey === pending.convKey
+    ){
+      const liveBox =
+      document.getElementById(
+        `replyBox-${messageReplyDraftActive.index}`
+      );
+      if(liveBox){
+        const live =
+        typeof liveBox.value === "string" ? liveBox.value : "";
+        if(live.trim()){
+          text = live;
+        }else if(!text.trim()){
+          text = "";
+        }
+      }
+    }
+    const userId =
+    await resolveMessageReplyDraftUserId();
+    if(!userId){ return; }
+    if(!text.trim()){
+      await removeMessageReplyDraftEntry(
+        userId,
+        pending.convKey
+      );
+      return;
+    }
+    const map =
+    loadMessageReplyDraftRecord(
+      MESSAGE_REPLY_DRAFT_WORKFLOW,
+      userId
+    );
+    const safeMap =
+    isSafeMessageReplyDraftMap(map) ? map : {};
+    safeMap[pending.convKey] = text;
+    saveMessageReplyDraftRecord(
+      MESSAGE_REPLY_DRAFT_WORKFLOW,
+      userId,
+      safeMap
+    );
+  }catch(e){
+    /* Draft persistence is best-effort only. */
+  }
+}
+
+/* Debounced autosave. Captures the current conversation
+identity + text at input time; a switch to another
+conversation flushes the previous one's pending save
+immediately so its text is never lost or mis-associated. */
+function scheduleMessageReplyDraftSave(convKey, capturedText){
+  if(!convKey){ return; }
+  if(
+    messageReplyDraftPending &&
+    messageReplyDraftPending.convKey !== convKey
+  ){
+    if(messageReplyDraftSaveTimer){
+      clearTimeout(messageReplyDraftSaveTimer);
+      messageReplyDraftSaveTimer = null;
+    }
+    persistMessageReplyDraftNow();
+  }
+  messageReplyDraftPending = {
+    convKey,
+    text:
+      typeof capturedText === "string" ? capturedText : ""
+  };
+  if(messageReplyDraftSaveTimer){
+    clearTimeout(messageReplyDraftSaveTimer);
+  }
+  messageReplyDraftSaveTimer = setTimeout(()=>{
+    messageReplyDraftSaveTimer = null;
+    persistMessageReplyDraftNow();
+  }, 600);
+}
+
+/* Restores the saved draft for ONE conversation into its
+freshly rendered reply box. Never overwrites content that
+is already in the box and never touches sent messages
+(those live in the messages table, not here). */
+async function restoreMessageReplyDraft(index){
+  try{
+    const convKey =
+    messageReplyDraftKeyForIndex(index);
+    if(!convKey){ return; }
+    let replyBox =
+    document.getElementById(`replyBox-${index}`);
+    if(!replyBox || replyBox.value){ return; }
+    const userId =
+    await resolveMessageReplyDraftUserId();
+    if(!userId){ return; }
+    /* A realtime refresh may have re-rendered the thread
+    while we were loading: only fill a box that still
+    belongs to this conversation. */
+    if(
+      messageReplyDraftActive &&
+      messageReplyDraftActive.convKey !== convKey
+    ){ return; }
+    replyBox =
+    document.getElementById(`replyBox-${index}`);
+    if(!replyBox || replyBox.value){ return; }
+    const map =
+    loadMessageReplyDraftRecord(
+      MESSAGE_REPLY_DRAFT_WORKFLOW,
+      userId
+    );
+    if(!isSafeMessageReplyDraftMap(map)){ return; }
+    const text = map[convKey];
+    if(typeof text === "string" && text){
+      replyBox.value = text;
+    }
+  }catch(e){
+    /* Restore is best-effort only. */
+  }
+}
+
+/* Clears ONLY the given conversation's reply draft entry
+(called after a successful send). Cancels any pending
+debounced write first so nothing can re-save it. */
+async function clearMessageReplyDraftForConversation(convKey){
+  if(messageReplyDraftSaveTimer){
+    clearTimeout(messageReplyDraftSaveTimer);
+    messageReplyDraftSaveTimer = null;
+  }
+  messageReplyDraftPending = null;
+  if(!convKey){ return; }
+  const userId =
+  await resolveMessageReplyDraftUserId();
+  if(!userId){ return; }
+  await removeMessageReplyDraftEntry(userId, convKey);
+}
+
+/* PHASE 6C — ONE delegated autosave listener for ALL reply
+boxes (module scope, registered once; thread re-renders
+never re-register it — follows the page's existing
+delegated/oninput binding pattern rather than adding
+per-render listeners). */
+document.addEventListener(
+  "input",
+  function(e){
+    const target = e.target;
+    if(
+      !target ||
+      typeof target.id !== "string" ||
+      target.id.indexOf("replyBox-") !== 0
+    ){
+      return;
+    }
+    const index =
+    Number(target.id.slice("replyBox-".length));
+    if(!Number.isInteger(index) || index < 0){ return; }
+    const convKey =
+    messageReplyDraftKeyForIndex(index);
+    if(!convKey){ return; }
+    scheduleMessageReplyDraftSave(
+      convKey,
+      typeof target.value === "string" ? target.value : ""
+    );
+  }
+);
+
+export function MessagesPage(){
+
+setTimeout(initMessagesPage,0);
+
+return `
+
+${renderDashboardShell({
+  activeNav: "messages",
+  mobileTitle: "Messages",
+  content: `
+<div class="max-w-7xl mx-auto px-4 md:px-6 py-6 msg-page">
+
+${renderDashboardPageHeading("messages")}
+
+<div
+id="messagesContainer"
+class="msg-workspace">
+
+<div class="msg-workspace-toolbar">
+  <div class="msg-toolbar-card">
+    <div class="msg-toolbar">
+      <div class="msg-search-wrap">
+        <div class="msg-search-control">
+          <svg class="msg-search-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10.8" cy="10.8" r="6.3"></circle><path d="m16 16 4.2 4.2"></path></svg>
+          <input id="crmSearch" type="text" class="crm-search" placeholder="Search buyers, vehicles or messages..." aria-label="Search conversations by buyer, vehicle or message" aria-controls="messagesContainer" aria-keyshortcuts="Escape" role="searchbox" autocomplete="off" />
+          <button id="crmSearchClear" type="button" class="msg-search-clear hidden" onclick="clearMessagesSearch()" aria-label="Clear search">×</button>
+        </div>
+        <p class="msg-search-hint">Press Esc to clear</p>
+      </div>
+      <div class="crm-filter-row msg-filter-row" role="group" aria-label="Filter conversations">
+        <button class="crm-filter-btn active" data-filter="all" aria-pressed="true">All <span class="msg-filter-count" data-filter-count="all">0</span></button>
+        <button class="crm-filter-btn" data-filter="unread" aria-pressed="false">Unread <span class="msg-filter-count" data-filter-count="unread">0</span></button>
+        <button class="crm-filter-btn" data-filter="pinned" aria-pressed="false">Pinned <span class="msg-filter-count" data-filter-count="pinned">0</span></button>
+      </div>
+    </div>
+    <p id="messagesSearchResults" class="msg-search-results hidden" role="status" aria-live="polite"></p>
+  </div>
+</div>
+
+<div class="msg-workspace-grid">
+
+<section class="msg-inbox-panel" aria-label="Conversation inbox">
+
+<header class="msg-inbox-heading">
+  <div><p class="msg-inbox-kicker">MESSAGES</p><h2>Inbox</h2></div>
+  <span id="msgInboxCount" class="msg-inbox-count" aria-live="polite">Loading</span>
+</header>
+
+<div id="messagesList" class="msg-list" aria-label="Conversations">
+
+${renderConversationSkeletons(3)}
+
+</div>
+</section>
+<div class="msg-thread-col">
+${renderMessagesEmptyThreadState()}
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+  `}
+)}
+
+<div
+id="imageLightbox"
+class="image-lightbox hidden"
+onclick="closeImageLightbox()"
+>
+
+<img
+id="lightboxImage"
+class="lightbox-image"
+/>
+
+</div>
+
+`;
+
+
+}
+
+/* =========================================
+LOADING SKELETONS (PHASE 10)
+Mirror the eventual content — conversation cards
+(title + badge, vehicle meta, message preview,
+timestamp and action buttons) and chat bubbles
+(alternating left/right) — using the shared
+.skeleton-shimmer language from css/styles.css.
+Replaced by loadMessages()/openConversation() with
+real content or the existing empty states.
+========================================= */
+
+function renderConversationSkeletons(count = 3){
+
+const skeletonCard = () => `
+
+<div class="
+card
+p-6
+message-conversation-card
+">
+
+  <div class="
+  flex
+  justify-between
+  items-start
+  gap-6
+  flex-wrap
+  ">
+
+    <div class="flex-1 min-w-[220px]">
+
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="skeleton-shimmer h-6 w-48 rounded-md"></div>
+        <div class="skeleton-shimmer h-5 w-20 rounded-full"></div>
+      </div>
+
+      <div class="mt-2">
+        <div class="skeleton-shimmer h-3.5 w-40 rounded"></div>
+      </div>
+
+      <div class="mt-4 space-y-1.5">
+        <div class="skeleton-shimmer h-3.5 w-full max-w-md rounded"></div>
+        <div class="skeleton-shimmer h-3.5 w-2/3 max-w-xs rounded"></div>
+      </div>
+
+      <div class="mt-3">
+        <div class="skeleton-shimmer h-3 w-24 rounded"></div>
+      </div>
+
+    </div>
+
+    <div class="
+    flex
+    flex-col
+    gap-2
+    items-stretch
+    sm:items-end
+    w-full
+    sm:w-auto
+    ">
+
+      <div class="skeleton-shimmer h-10 w-full sm:w-32 rounded-lg"></div>
+
+      <div class="flex flex-wrap gap-2 w-full sm:w-auto sm:justify-end">
+        <div class="skeleton-shimmer h-9 w-24 rounded-lg"></div>
+        <div class="skeleton-shimmer h-9 w-24 rounded-lg"></div>
+        <div class="skeleton-shimmer h-9 w-20 rounded-lg"></div>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+`;
+
+return Array(count).fill(0).map(()=>skeletonCard()).join("");
+
+}
+
+function renderThreadSkeleton(){
+
+const bubble = (side) => `
+
+<div class="
+message-bubble
+${side === "left" ? "message-received" : "message-sent"}
+">
+
+  <div class="space-y-1.5">
+    <div class="skeleton-shimmer h-3.5 w-48 rounded"></div>
+    <div class="skeleton-shimmer h-3.5 w-32 rounded"></div>
+  </div>
+
+  <div class="mt-2 flex items-center justify-end gap-2">
+    <div class="skeleton-shimmer h-2.5 w-16 rounded"></div>
+  </div>
+
+</div>
+
+`;
+
+return `
+
+<div class="space-y-4">
+
+  <div class="message-thread-shell">
+
+    ${bubble("left")}
+    ${bubble("right")}
+    ${bubble("left")}
+
+  </div>
+
+</div>
+
+`;
+
+}
+
+function renderMessagesEmptyThreadState(){
+return `
+<div class="msg-thread-card msg-thread-placeholder msg-empty-thread" role="status">
+  <div class="msg-empty-thread-icon" aria-hidden="true">
+    <svg viewBox="0 0 48 48" fill="none"><path d="M8 11.5A5.5 5.5 0 0 1 13.5 6h21a5.5 5.5 0 0 1 5.5 5.5v16a5.5 5.5 0 0 1-5.5 5.5H22l-9.5 8v-8.4A5.5 5.5 0 0 1 8 27.5v-16Z" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M16 17h16M16 24h11" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </div>
+  <h2>Your conversations, all in one place.</h2>
+  <p>Select a conversation from your inbox to view your messages and respond to buyers.</p>
+</div>`;
+}
+
+function normalizeMessageSearchText(value){
+  return String(value ?? "").toLocaleLowerCase().replace(/\s+/g," ").trim();
+}
+
+function conversationSearchText(conversation){
+  const vehicle = conversation?.vehicle || {};
+  /* These are the vehicle columns already selected by getInboxConversations. */
+  const vehicleDetails = [vehicle.make,vehicle.model,vehicle.variant,vehicle.year,vehicle.price]
+    .filter(value=>value !== null && value !== undefined)
+    .join(" ");
+  const messageText = (conversation?.messages || [])
+    .flatMap(message=>[message?.message,message?.content])
+    .filter(Boolean)
+    .join(" ");
+  return normalizeMessageSearchText([
+    messageParticipantName(conversation),vehicleDetails,conversation?.latest?.message,messageText
+  ].filter(Boolean).join(" "));
+}
+
+function messageSearchMatches(conversation, query){
+  const terms = normalizeMessageSearchText(query).split(" ").filter(Boolean);
+  if(!terms.length) return true;
+  const searchable = conversationSearchText(conversation);
+  return terms.every(term=>searchable.includes(term));
+}
+
+function countUnreadMessagesForUser(conversation,userId=currentMessagingUserId){
+  if(!userId) return 0;
+  return (conversation?.messages || []).filter(message =>
+    String(message.receiver_id) === String(userId) && !message.is_read
+  ).length;
+}
+
+function syncCachedConversationUnreadState(conversation){
+  const cached = (cachedInboxConversations || []).find(item =>
+    String(item.otherUser) === String(conversation?.otherUser) &&
+    String(item.latest?.vehicle_id) === String(conversation?.latest?.vehicle_id)
+  );
+  if(!cached) return;
+  cached.unread = countUnreadMessagesForUser(conversation,currentMessagingUserId);
+  cached.messages = conversation.messages || [];
+  cached.latest = conversation.latest;
+}
+
+function highlightMessageSearch(value){
+  const text = String(value ?? "");
+  const terms = normalizeMessageSearchText(crmSearch).split(" ").filter(Boolean);
+  if(!terms.length) return escapeMessageHtml(text);
+  const escapedTerms = [...new Set(terms)].sort((a,b)=>b.length-a.length).map(term=>term.replace(/[.*+?^${}()|[\]\\]/g,"\\$&"));
+  const matcher = new RegExp(`(${escapedTerms.join("|")})`,"ig");
+  return text.split(matcher).map(part=>terms.includes(normalizeMessageSearchText(part))
+    ? `<mark class="msg-search-match">${escapeMessageHtml(part)}</mark>`
+    : escapeMessageHtml(part)).join("");
+}
+
+function updateMessageSearchResults(count){
+  const results = document.getElementById("messagesSearchResults");
+  if(!results) return;
+  const searching = Boolean(normalizeMessageSearchText(crmSearch));
+  results.classList.toggle("hidden",!searching);
+  results.textContent = searching ? `${count} ${count === 1 ? "conversation" : "conversations"} found` : "";
+}
+
+function updateMessageFilterCounts(conversations){
+  const query = normalizeMessageSearchText(crmSearch);
+  const searchable = (conversations || []).filter(conversation =>
+    !conversation.isArchived && (!query || messageSearchMatches(conversation,query))
+  );
+  const counts = {
+    all:searchable.length,
+    unread:searchable.filter(conversation => Number(conversation.unread) > 0).length,
+    pinned:searchable.filter(conversation => Boolean(conversation.isPinned)).length
+  };
+  Object.entries(counts).forEach(([filter,count])=>{
+    const element = document.querySelector(`[data-filter-count="${filter}"]`);
+    if(element) element.textContent = String(count);
+  });
+}
+
+function syncInboxExpansionControl(list, visibleCount){
+  const panel = list?.closest(".msg-inbox-panel");
+  if(!panel) return;
+  panel.classList.toggle("msg-inbox-expanded",inboxConversationsExpanded);
+  let button = panel.querySelector(".msg-inbox-expand");
+  if(visibleCount <= MESSAGES_INBOX_COLLAPSED_LIMIT){
+    button?.remove();
+    return;
+  }
+  if(!button){
+    button = document.createElement("button");
+    button.type = "button";
+    button.className = "msg-inbox-expand";
+    button.setAttribute("aria-controls","messagesList");
+    button.onclick = ()=>window.toggleMessagesInboxExpansion();
+    list.after(button);
+  }
+  button.setAttribute("aria-expanded",String(inboxConversationsExpanded));
+  button.innerHTML = inboxConversationsExpanded
+    ? 'Show less <span aria-hidden="true">↑</span>'
+    : 'Show all conversations <span aria-hidden="true">↓</span>';
+}
+
+window.toggleMessagesInboxExpansion = function(){
+  inboxConversationsExpanded = !inboxConversationsExpanded;
+  const panel = document.querySelector(".msg-inbox-panel");
+  panel?.classList.toggle("msg-inbox-expanded",inboxConversationsExpanded);
+  const button = panel?.querySelector(".msg-inbox-expand");
+  if(button){
+    button.setAttribute("aria-expanded",String(inboxConversationsExpanded));
+    button.innerHTML = inboxConversationsExpanded
+      ? 'Show less <span aria-hidden="true">↑</span>'
+      : 'Show all conversations <span aria-hidden="true">↓</span>';
+  }
+};
+
+async function initMessagesPage(){
+
+if(!bindMessagesPageLifecycle()) return;
+initMessageMenuPopovers();
+
+const pageContainer = messagesPageContainer;
+
+conversationPrefs =
+await getConversationPreferences();
+
+if(messagesPageContainer !== pageContainer || !pageContainer.isConnected) return;
+
+try{
+  const [authUser, profile] = await Promise.all([getAuthUser(), getUserProfile()]);
+  if(messagesPageContainer !== pageContainer || !pageContainer.isConnected) return;
+  currentMessagingUserId = authUser?.id || null;
+  currentMessagingAccountType = profile?.account_type || "";
+  if(authUser) await window.refreshDashboardUnreadMessageBadge?.(authUser);
+  if(messagesPageContainer !== pageContainer || !pageContainer.isConnected) return;
+  if(profile?.account_type === "dealer"){
+    senderDisplayName = profile.dealership_name || "Dealership";
+  }else{
+    senderDisplayName = [profile?.name, profile?.surname].filter(Boolean).join(" ") || authUser?.email || "You";
+  }
+}catch(profileError){
+  console.warn("Could not resolve message sender display name:", profileError);
+}
+
+await updatePresence({
+isOnline:true
+});
+
+if(messagesPageContainer !== pageContainer || !pageContainer.isConnected) return;
+
+initCRMControls();
+
+/* Read + consume the CRM "Message Lead"
+hand-off BEFORE the first load so the
+canonical-conversation rescue inside
+loadMessages() can use it. Kept in module
+state (pendingCrmHandoff) for retries. */
+
+let crmLead = null;
+let requestedConversation = null;
+
+try{
+
+crmLead =
+JSON.parse(
+sessionStorage.getItem(
+"crmConversationLead"
+) || "null"
+);
+
+}catch(parseError){
+
+crmLead = null;
+
+}
+
+pendingCrmHandoff = crmLead;
+
+try{
+  requestedConversation = JSON.parse(sessionStorage.getItem("hufaOpenConversation") || "null");
+}catch(error){
+  requestedConversation = null;
+}
+if(requestedConversation) sessionStorage.removeItem("hufaOpenConversation");
+
+if(crmLead){
+
+sessionStorage.removeItem(
+"crmConversationLead"
+);
+
+}
+
+await loadMessages();
+
+if(requestedConversation?.vehicle_id && requestedConversation?.other_user_id){
+  const requestedIndex = (window.currentConversations || []).findIndex(c =>
+    String(c.latest?.vehicle_id) === String(requestedConversation.vehicle_id) &&
+    String(c.otherUser) === String(requestedConversation.other_user_id) &&
+    (!requestedConversation.conversation_id || String(c.latest?.conversation_id) === String(requestedConversation.conversation_id))
+  );
+  if(requestedIndex >= 0){
+    openConversation(requestedIndex);
+  }else{
+    toast("That conversation could not be found. It may not have any messages yet.");
+  }
+}
+
+if(crmLead){
+
+/* CRM "Message Lead" hand-off: locate THIS lead's
+   conversation in the loaded inbox and open it with
+   the EXISTING openConversation(index) — the same
+   function the "Open Chat" list button uses.
+
+   Why an awaited re-check loop instead of a single
+   check: openConversation() needs the rendered
+   conversation-${index} panels, which only exist
+   after loadMessages() completes; and a documented
+   transient in this app (getAuthUser() resolving
+   late) can make an early getInboxConversations()
+   return [] and render the empty state WITHOUT
+   assigning window.currentConversations. So on a
+   miss we explicitly await a fresh loadMessages()
+   — bounded, not indefinite — and on final miss we
+   show the dealer a clear inline error instead of
+   stranding them on the silent empty state. */
+
+let checkRound = 0;
+
+const maxCheckRounds = 10;
+
+const findLeadConversationIndex = () => {
+
+const conversations =
+window.currentConversations || [];
+
+/* Primary: exact buyer + vehicle pair
+   (otherUser = buyer_id, latest.vehicle_id). */
+
+if(crmLead.user_id){
+
+const exact =
+conversations.findIndex(c =>
+
+String(c.latest?.vehicle_id) ===
+String(crmLead.vehicle_id)
+
+&&
+
+String(c.otherUser) ===
+String(crmLead.other_user_id || crmLead.user_id)
+
+);
+
+if(exact >= 0){
+return exact;
+}
+
+}
+
+/* Fallback: vehicle only (legacy behaviour). */
+
+return conversations.findIndex(c =>
+
+String(c.latest?.vehicle_id) ===
+String(crmLead.vehicle_id)
+
+);
+
+};
+
+while(checkRound < maxCheckRounds){
+
+const index =
+findLeadConversationIndex();
+
+if(index >= 0){
+
+/* EXISTING conversation-opening mechanism —
+   identical to a manual "Open Chat" click. */
+
+openConversation(index);
+
+/* Hand-off consumed: stop the CRM rescue
+   merge from re-applying this lead on every
+   future loadMessages() run. */
+
+pendingCrmHandoff = null;
+
+break;
+
+}
+
+checkRound++;
+
+if(checkRound < maxCheckRounds){
+
+await loadMessages();
+
+}
+
+}
+
+/* If still not found after the bounded rounds:
+   leave a clear, visible message for the dealer
+   instead of the generic empty state. Nothing is
+   inserted anywhere. */
+
+if(
+pendingCrmHandoff &&
+findLeadConversationIndex() < 0
+){
+
+const threadCol =
+document.querySelector(
+".msg-thread-col"
+);
+
+if(threadCol){
+
+const notice =
+document.createElement("div");
+
+notice.className =
+"msg-thread-card p-4";
+
+notice.style.marginTop = "12px";
+
+notice.innerHTML = `
+<p style="font-weight:600;margin:0 0 4px 0;">
+Could not open this lead's conversation
+</p>
+<p style="margin:0;font-size:13px;opacity:.75;">
+The enquiry exists, but its conversation could
+not be loaded. Please refresh the page or check
+your connection, then try "Message Lead" again.
+</p>
+`;
+
+threadCol.appendChild(notice);
+
+}
+
+console.error(
+"Message Lead hand-off: conversation not found for lead identifiers",
+crmLead
+);
+
+pendingCrmHandoff = null;
+
+}
+
+}
+
+initRealtimeMessaging();
+
+}
+
+/* =========================================
+CRM CONTROLS
+========================================= */
+
+function initCRMControls(){
+
+const search =
+document.getElementById(
+"crmSearch"
+);
+
+if(search){
+
+search.value = crmSearch;
+updateSearchClearState();
+
+search.addEventListener(
+"input",
+e=>{
+
+crmSearch = e.target.value;
+
+updateSearchClearState();
+clearTimeout(searchDebounceTimer);
+/* Invalidate any request already in flight as soon as the query changes. */
+loadSequence++;
+searchDebounceTimer = setTimeout(()=>loadMessages({userFilterChange:true,fromCache:true}), 110);
+
+}
+);
+
+search.addEventListener(
+"keydown",
+async (e)=>{
+
+if(e.key === "Escape" && crmSearch){
+
+e.preventDefault();
+
+await window.clearMessagesSearch();
+
+}
+
+}
+);
+
+}
+
+document
+.querySelectorAll(
+".crm-filter-btn"
+)
+.forEach(btn=>{
+
+btn.classList.toggle("active",btn.dataset.filter === crmFilter);
+btn.setAttribute("aria-pressed",String(btn.dataset.filter === crmFilter));
+
+btn.addEventListener(
+"click",
+async ()=>{
+
+document
+.querySelectorAll(
+".crm-filter-btn"
+)
+.forEach(b=>{
+
+b.classList.remove(
+"active"
+);
+b.setAttribute("aria-pressed", "false");
+
+});
+
+btn.classList.add(
+"active"
+);
+btn.setAttribute("aria-pressed", "true");
+
+crmFilter =
+btn.dataset.filter;
+
+clearTimeout(searchDebounceTimer);
+await loadMessages({userFilterChange:true,fromCache:true});
+
+}
+);
+
+});
+
+}
+
+/* =========================================
+SEARCH CLEAR UX (PHASE 2)
+Keeps the existing crmSearch value in sync
+with the visible clear button.
+========================================= */
+
+function updateSearchClearState(){
+
+const clearBtn =
+document.getElementById(
+"crmSearchClear"
+);
+
+if(!clearBtn){
+return;
+}
+
+clearBtn.classList.toggle(
+"hidden",
+!crmSearch
+);
+
+}
+
+window.clearMessagesSearch =
+async function(){
+
+crmSearch = "";
+
+const search =
+document.getElementById(
+"crmSearch"
+);
+
+if(search){
+search.value = "";
+search.focus();
+}
+
+updateSearchClearState();
+
+clearTimeout(searchDebounceTimer);
+loadSequence++;
+await loadMessages({userFilterChange:true,fromCache:true});
+
+};
+
+/* =========================================
+REALTIME
+========================================= */
+
+function initRealtimeMessaging(){
+
+if(!messagesPageContainer?.isConnected) return;
+
+if(realtimeChannel){
+
+supabase.removeChannel(
+realtimeChannel
+);
+realtimeChannel = null;
+
+}
+
+if(realtimeRefreshTimeout){
+  clearTimeout(realtimeRefreshTimeout);
+  realtimeRefreshTimeout = null;
+}
+const subscribedContainer = messagesPageContainer;
+
+realtimeChannel =
+supabase
+.channel("messages-realtime")
+.on(
+"postgres_changes",
+{
+event:"*",
+schema:"public",
+table:"messages"
+},
+async (payload)=>{
+
+if(!subscribedContainer?.isConnected || subscribedContainer !== messagesPageContainer){
+  disposeMessagesPage(subscribedContainer);
+  return;
+}
+
+cachedInboxConversations = null;
+
+const messageRow = payload?.new || {};
+if(payload?.eventType === "UPDATE" &&
+   String(messageRow.receiver_id) === String(currentMessagingUserId) &&
+   readUpdatesInFlight.has(messageConversationKey(messageRow.sender_id, messageRow.vehicle_id))){
+  return;
+}
+if(payload?.eventType === "INSERT" &&
+   String(messageRow.receiver_id) === String(currentMessagingUserId) &&
+   messageRow.is_read === false && messageRow.id &&
+   !observedIncomingMessageIds.has(String(messageRow.id))){
+  observedIncomingMessageIds.add(String(messageRow.id));
+  if(observedIncomingMessageIds.size > 500){
+    observedIncomingMessageIds.delete(observedIncomingMessageIds.values().next().value);
+  }
+  window.adjustDashboardUnreadMessageBadge?.(1);
+}
+
+if(payload?.eventType === "UPDATE" && messageRow.id &&
+   locallyHandledReadMessageIds.has(String(messageRow.id))){
+  locallyHandledReadMessageIds.delete(String(messageRow.id));
+  return;
+}
+
+if(payload?.eventType === "UPDATE" &&
+   String(messageRow.receiver_id) === String(currentMessagingUserId)){
+  realtimeUnreadCountRefreshPending = true;
+}
+
+if(payload?.eventType === "INSERT" &&
+   String(payload.new?.sender_id) === String(currentMessagingUserId)){
+  return;
+}
+
+clearTimeout(
+realtimeRefreshTimeout
+);
+
+realtimeRefreshTimeout =
+setTimeout(
+async ()=>{
+realtimeRefreshTimeout = null;
+
+if(!subscribedContainer?.isConnected || subscribedContainer !== messagesPageContainer) return;
+
+if(realtimeUnreadCountRefreshPending){
+  realtimeUnreadCountRefreshPending = false;
+  window.refreshDashboardUnreadMessageBadge?.();
+}
+
+await loadMessages({realtimeEvent:payload});
+
+},
+150
+);
+
+}
+)
+.subscribe();
+
+}
+
+/* =========================================
+LOAD CONVERSATIONS
+========================================= */
+
+function messageParticipantName(conversation){
+  if(conversation?.recipientUnavailable) return "Unavailable account";
+  const profile = conversation?.otherProfile || {};
+  const name = profile.account_type === "dealer"
+    ? (profile.dealership_name || "Dealership")
+    : [profile.name, profile.surname].filter(Boolean).join(" ");
+  return name || "Buyer";
+}
+
+function messageParticipantInitials(conversation){
+  const name = messageParticipantName(conversation);
+  return name.split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(part => part.charAt(0).toUpperCase()).join("") || "B";
+}
+
+function captureActiveThreadScroll(){
+  if(!activeConversation) return;
+  const key = messageConversationKey(activeConversation.otherUserId, activeConversation.vehicleId);
+  const panel = [...document.querySelectorAll('[id^="conversation-"]')]
+    .find(element => !element.classList.contains("hidden"));
+  const history = panel?.querySelector(".message-thread-shell");
+  if(!history) return;
+  const atBottom = history.scrollHeight - history.scrollTop - history.clientHeight < 48;
+  threadScrollPositions.set(key, {top:history.scrollTop, atBottom});
+}
+
+function setMobileChatOpen(open){
+  mobileConversationViewRequested = Boolean(open);
+  syncMessagesViewportState();
+}
+
+function syncMessagesViewportState(){
+  const page = document.querySelector(".msg-page");
+  if(!page) return;
+  page.classList.toggle("msg-mobile-chat-open", mobileConversationViewRequested && window.innerWidth <= 820);
+  const visibleHeight = Number(window.visualViewport?.height);
+  if(Number.isFinite(visibleHeight) && visibleHeight > 0){
+    page.style.setProperty("--msg-visible-viewport-height", `${Math.round(visibleHeight)}px`);
+  }else{
+    page.style.removeProperty("--msg-visible-viewport-height");
+  }
+}
+function disposeMessagesPage(expectedContainer=null){
+  if(expectedContainer && messagesPageContainer !== expectedContainer) return;
+  if(searchDebounceTimer){
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+  if(realtimeRefreshTimeout){
+    clearTimeout(realtimeRefreshTimeout);
+    realtimeRefreshTimeout = null;
+  }
+  realtimeUnreadCountRefreshPending = false;
+  cachedInboxConversations = null;
+  loadSequence++;
+  threadRequestGeneration++;
+  if(realtimeChannel){
+    supabase.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
+  [...openMessageMenus].forEach(details=>closeMessageMenu(details));
+  if(messagesPageObserver){
+    messagesPageObserver.disconnect();
+    messagesPageObserver = null;
+  }
+  if(messagesPageContainer){
+    window.removeEventListener("beforeunload", handleMessagesPageBeforeUnload);
+    window.removeEventListener("resize", syncMessagesViewportState);
+    window.visualViewport?.removeEventListener("resize", syncMessagesViewportState);
+    window.visualViewport?.removeEventListener("scroll", syncMessagesViewportState);
+  }
+  messagesPageContainer = null;
+  activeConversation = null;
+  mobileConversationViewRequested = false;
+  inboxConversationsExpanded = false;
+  threadLoading = false;
+}
+
+function handleMessagesPageBeforeUnload(){
+  disposeMessagesPage();
+  updatePresence({isOnline:false,isTyping:false});
+}
+
+function bindMessagesPageLifecycle(){
+  const container = document.getElementById("messagesContainer");
+  if(!container) return false;
+  if(messagesPageContainer === container) return true;
+  disposeMessagesPage();
+  messagesPageContainer = container;
+  window.addEventListener("resize", syncMessagesViewportState);
+  window.visualViewport?.addEventListener("resize", syncMessagesViewportState);
+  window.visualViewport?.addEventListener("scroll", syncMessagesViewportState);
+  syncMessagesViewportState();
+  const appRoot = document.getElementById("app");
+  if(appRoot && typeof MutationObserver === "function"){
+    messagesPageObserver = new MutationObserver(()=>{
+      if(!container.isConnected) disposeMessagesPage(container);
+    });
+    messagesPageObserver.observe(appRoot, {childList:true,subtree:true});
+  }
+  window.addEventListener("beforeunload", handleMessagesPageBeforeUnload, {once:true});
+  return true;
+}
+
+function messageMenuPanel(details){
+  return details?.querySelector(".msg-row-menu-panel") || portaledMessageMenus.get(details) || null;
+}
+
+function closeMessageMenu(details, restoreFocus=false){
+  const panel = messageMenuPanel(details);
+  const summary = details?.querySelector("summary");
+  if(panel?.matches?.(":popover-open")) panel.hidePopover();
+  if(details) details.open = false;
+  if(details) openMessageMenus.delete(details);
+  if(summary) summary.setAttribute("aria-expanded", "false");
+  if(panel){
+    if(portaledMessageMenus.get(details) === panel){
+      details.appendChild(panel);
+      portaledMessageMenus.delete(details);
+      panel.setAttribute("popover", "auto");
+    }
+    panel.style.removeProperty("visibility");
+    panel.style.removeProperty("position");
+    panel.style.removeProperty("left");
+    panel.style.removeProperty("top");
+    panel.style.removeProperty("right");
+    panel.style.removeProperty("margin");
+    panel.style.removeProperty("display");
+    panel.style.removeProperty("max-height");
+    panel.style.removeProperty("overflow-y");
+    panel.style.removeProperty("z-index");
+  }
+  if(restoreFocus) summary?.focus({preventScroll:true});
+}
+
+function closeMenusWithin(container){
+  [...openMessageMenus].forEach(details=>{
+    if(container?.contains(details)) closeMessageMenu(details);
+  });
+}
+
+function openMessageMenu(details, focusFirst=false){
+  const summary = details?.querySelector("summary");
+  let panel = messageMenuPanel(details);
+  if(!details?.open || !summary || !panel) return false;
+
+  openMessageMenus.add(details);
+  summary.setAttribute("aria-haspopup", "true");
+  summary.setAttribute("aria-expanded", "true");
+  summary.setAttribute("aria-controls", panel.id || (panel.id = `msg-menu-${Math.random().toString(36).slice(2)}`));
+  panel.style.visibility = "hidden";
+  panel.style.position = "fixed";
+  panel.style.zIndex = "2147483000";
+  panel.style.left = "0px";
+  panel.style.top = "0px";
+  panel.style.right = "auto";
+  panel.style.margin = "0";
+  panel.style.display = "grid";
+  panel.style.maxHeight = `calc(100dvh - 16px)`;
+  panel.style.overflowY = "auto";
+  if(!portaledMessageMenus.has(details)){
+    /* The top layer did not reliably escape the Messages scroll clipping in
+       the rendered layout. Portal the real menu node and use fixed viewport
+       coordinates so every browser follows the same positioning path. */
+    if(panel.matches?.(":popover-open")) panel.hidePopover();
+    panel.removeAttribute("popover");
+    portaledMessageMenus.set(details,panel);
+    document.body.appendChild(panel);
+  }
+
+  const anchor = summary.getBoundingClientRect();
+  const menuRect = panel.getBoundingClientRect();
+  const viewportWidth = Math.max(1, document.documentElement.clientWidth || window.innerWidth);
+  const viewportHeight = Math.max(1, document.documentElement.clientHeight || window.innerHeight);
+  const edge = 8;
+  const gap = 6;
+  const width = Math.min(Math.max(Math.ceil(menuRect.width),176),viewportWidth - edge * 2);
+  const naturalHeight = Math.ceil(menuRect.height);
+  const spaceBelow = Math.max(0,viewportHeight - anchor.bottom - gap - edge);
+  const spaceAbove = Math.max(0,anchor.top - gap - edge);
+  const opensUp = naturalHeight <= spaceAbove || (naturalHeight > spaceBelow && spaceAbove > spaceBelow);
+  const availableHeight = Math.max(1,Math.min(viewportHeight - edge * 2,opensUp ? spaceAbove : spaceBelow));
+  panel.style.maxHeight = `${availableHeight}px`;
+  const fittedHeight = Math.min(naturalHeight,availableHeight);
+  const requestedTop = opensUp ? anchor.top - gap - fittedHeight : anchor.bottom + gap;
+  const top = Math.max(edge,Math.min(requestedTop,viewportHeight - fittedHeight - edge));
+  const left = Math.max(edge,Math.min(anchor.right - width,viewportWidth - width - edge));
+  panel.dataset.placement = opensUp ? "top" : "bottom";
+  panel.style.overflowY = "auto";
+  panel.style.left = `${left}px`;
+  panel.style.top = `${top}px`;
+  panel.style.visibility = "visible";
+  if(focusFirst){
+    panel.querySelector("button")?.focus({preventScroll:true});
+  }
+  return true;
+}
+
+function initMessageMenuPopovers(){
+  if(messageMenuHandlersInstalled) return;
+  messageMenuHandlersInstalled = true;
+  document.addEventListener("click", event=>{
+    const summary = event.target?.closest?.(".msg-row-menu summary,.msg-header-menu summary");
+    const clickedDetails = summary?.closest("details");
+    document.querySelectorAll(".msg-row-menu[open],.msg-header-menu[open]").forEach(details=>{
+      if(details !== clickedDetails) closeMessageMenu(details);
+    });
+    if(clickedDetails){
+      const focusFirst = event.detail === 0;
+      setTimeout(()=>clickedDetails.open ? openMessageMenu(clickedDetails,focusFirst) : closeMessageMenu(clickedDetails),0);
+      return;
+    }
+    document.querySelectorAll(".msg-row-menu[open],.msg-header-menu[open]").forEach(details=>{
+      const panel = messageMenuPanel(details);
+      if(!details.contains(event.target) && !panel?.contains(event.target)){
+        closeMessageMenu(details);
+      }else if(event.target?.closest?.(".msg-row-menu-panel button")){
+        setTimeout(()=>closeMessageMenu(details),0);
+      }
+    });
+  }, true);
+  const repositionMenus = ()=>[...openMessageMenus].forEach(details=>{
+    const summary = details.querySelector("summary");
+    const rect = summary?.getBoundingClientRect();
+    if(!details.isConnected || !rect || rect.bottom <= 0 || rect.top >= window.innerHeight){
+      closeMessageMenu(details);
+      return;
+    }
+    openMessageMenu(details);
+  });
+  document.addEventListener("scroll", repositionMenus, true);
+  window.addEventListener("resize", repositionMenus);
+  document.addEventListener("keydown", event=>{
+    if(event.key !== "Escape") return;
+    const details = [...openMessageMenus][0];
+    if(details){
+      event.preventDefault();
+      closeMessageMenu(details,true);
+    }
+  }, true);
+}
+
+window.backToConversations = function(){
+  captureActiveThreadScroll();
+  setMobileChatOpen(false);
+  const activeRow = document.querySelector(".msg-row-active .msg-row-select");
+  if(activeRow) activeRow.focus({preventScroll:true});
+};
+
+window.retryMessagesLoad = function(){
+  return loadMessages();
+};
+
+async function loadMessages(options={}){
+
+const realtimeEvent = options?.realtimeEvent || null;
+const userFilterChange = Boolean(options?.userFilterChange);
+const useCachedInbox = Boolean(options?.fromCache && Array.isArray(cachedInboxConversations));
+
+captureActiveThreadScroll();
+
+const loadToken = ++loadSequence;
+
+let conversations;
+try{
+  conversations = useCachedInbox
+    ? cachedInboxConversations.map(conversation=>({...conversation}))
+    : await getInboxConversations({throwOnError:true});
+}catch(inboxError){
+  if(loadToken !== loadSequence) return;
+  console.error("Messages inbox could not be loaded:", inboxError);
+  const box = document.getElementById("messagesContainer");
+  const existingList = box?.querySelector(".msg-list");
+  if(existingList && activeConversation){
+    existingList.innerHTML = `<div class="msg-error-state" role="alert"><strong>Inbox couldn’t be refreshed</strong><p>Your open conversation is still available. Check your connection, then try again.</p><button type="button" class="btn btn-dark btn-sm" onclick="retryMessagesLoad()">Try again</button></div>`;
+    return;
+  }
+  if(existingList){
+    existingList.innerHTML = `<div class="msg-error-state" role="alert"><strong>Messages couldn’t be loaded</strong><p>Check your connection, then try again.</p><button type="button" class="btn btn-dark btn-sm" onclick="retryMessagesLoad()">Try again</button></div>`;
+    return;
+  }
+  setMobileChatOpen(false);
+  if(box){
+    box.innerHTML = `<div class="msg-error-state" role="alert"><strong>Messages couldn’t be loaded</strong><p>Check your connection, then try again.</p><button type="button" class="btn btn-dark btn-sm" onclick="retryMessagesLoad()">Try again</button></div>`;
+  }
+  return;
+}
+
+/* A newer load was started while this one
+was in flight — discard this stale result */
+if(loadToken !== loadSequence){
+return;
+}
+
+/* =====================================
+CRM LEAD CONVERSATION RESCUE
+
+The dealer inbox is built ONLY from raw
+messages rows. A lead's canonical
+conversations row (created by the enquiry
+flow with buyer_id/seller_id/vehicle_id)
+can exist WITHOUT any visible messages
+rows — in that case the inbox shows
+nothing and the CRM "Message Lead" flow
+could never find the conversation.
+
+While a CRM lead hand-off is pending
+(crmConversationLead), resolve the
+canonical conversations row for the
+lead's buyer + vehicle and merge it into
+the list in the SAME shape as a normal
+message group. Read-only: nothing is
+inserted anywhere. The thread then loads
+via the existing getConversationThread
+and the existing reply box renders.
+===================================== */
+
+const crmHandoff =
+pendingCrmHandoff;
+
+if(crmHandoff?.user_id && crmHandoff?.vehicle_id){
+  const contextKey = messageConversationKey(crmHandoff.user_id, crmHandoff.vehicle_id);
+  crmLeadContextsByConversation.set(contextKey, {
+    message:String(crmHandoff.lead_message || ""),
+    phone:String(crmHandoff.phone || "")
+  });
+  const existing = conversations.find(c =>
+    String(c.latest?.vehicle_id) === String(crmHandoff.vehicle_id) &&
+    String(c.otherUser) === String(crmHandoff.other_user_id || crmHandoff.user_id)
+  );
+  if(existing){
+    existing.crmLeadContext = crmLeadContextsByConversation.get(contextKey);
+    existing.crmInitiated = true;
+  }
+}
+
+if(!useCachedInbox && (
+crmHandoff?.user_id &&
+crmHandoff?.vehicle_id
+)){
+
+const alreadyListed =
+conversations.some(c =>
+
+String(c.latest?.vehicle_id) ===
+String(crmHandoff.vehicle_id)
+
+&&
+
+String(c.otherUser) ===
+String(crmHandoff.other_user_id || crmHandoff.user_id)
+
+);
+
+if(!alreadyListed){
+
+const authUser =
+await getAuthUser();
+
+if(loadToken !== loadSequence){
+return;
+}
+
+if(authUser){
+
+/* Canonical conversation row — the same
+   record the enquiry flow creates and the
+   exact identifier set (buyer_id +
+   seller_id + vehicle_id) the messaging
+   system already uses. Read-only. */
+
+let conversationQuery = supabase
+  .from("conversations")
+  .select("id,buyer_id,seller_id,vehicle_id,created_at");
+
+const buyerId = String(crmHandoff.user_id);
+const sellerId = String(crmHandoff.seller_id || authUser.id);
+const isBuyer = String(authUser.id) === buyerId;
+const isSeller = String(authUser.id) === sellerId;
+
+if(!isBuyer && !isSeller){
+  return;
+}
+
+if(crmHandoff.conversation_id){
+  conversationQuery = conversationQuery
+    .eq("id", crmHandoff.conversation_id)
+    .eq("buyer_id", buyerId)
+    .eq("seller_id", sellerId)
+    .eq("vehicle_id", crmHandoff.vehicle_id);
+}else{
+  conversationQuery = conversationQuery
+    .eq("buyer_id", buyerId)
+    .eq("seller_id", sellerId)
+    .eq("vehicle_id", crmHandoff.vehicle_id);
+}
+
+const { data:crmConversation } = await conversationQuery.maybeSingle();
+
+if(loadToken !== loadSequence){
+return;
+}
+
+if(crmConversation && String(crmConversation.id) === String(crmHandoff.conversation_id || crmConversation.id)
+  && String(crmConversation.buyer_id) === buyerId
+  && String(crmConversation.seller_id) === sellerId
+  && String(crmConversation.vehicle_id) === String(crmHandoff.vehicle_id)
+  && buyerId !== sellerId){
+
+const { data:crmVehicle } =
+await supabase
+.from("vehicles")
+.select("id,make,model,variant,year,price,image_url,images")
+.eq("id", crmConversation.vehicle_id)
+.maybeSingle();
+
+if(loadToken !== loadSequence){
+return;
+}
+
+conversations.push({
+
+vehicle:
+crmVehicle || {
+
+make:"General",
+model:"Conversation",
+year:"",
+price:0
+
+},
+
+messages:[],
+
+latest:{
+
+conversation_id:
+crmConversation.id,
+
+vehicle_id:
+crmConversation.vehicle_id,
+
+created_at:
+crmConversation.created_at,
+
+message:"",
+
+phone:crmHandoff.phone || "",
+
+is_read:true
+
+},
+
+unread:0,
+
+otherUser:
+String(authUser.id) === String(crmConversation.buyer_id)
+  ? crmConversation.seller_id
+  : crmConversation.buyer_id,
+
+crmLeadContext:crmLeadContextsByConversation.get(
+  messageConversationKey(crmHandoff.user_id, crmHandoff.vehicle_id)
+),
+
+crmInitiated:true
+
+});
+
+}
+
+}
+
+if(crmHandoff?.user_id && crmHandoff?.vehicle_id){
+  const contextKey = messageConversationKey(crmHandoff.user_id, crmHandoff.vehicle_id);
+  const context = crmLeadContextsByConversation.get(contextKey);
+  const selectedConversation = conversations.find(c =>
+    String(c.latest?.vehicle_id) === String(crmHandoff.vehicle_id) &&
+    String(c.otherUser) === String(crmHandoff.other_user_id || crmHandoff.user_id)
+  );
+  if(selectedConversation){
+    selectedConversation.crmLeadContext = context;
+    selectedConversation.crmInitiated = true;
+  }
+}
+
+}
+
+}
+
+/* CRM handoffs can add a canonical conversation that has no message rows,
+   so it is not included in the inbox helper's participant profile lookup. */
+const missingProfileIds = useCachedInbox ? [] : [...new Set(conversations
+  .filter(conversation => !conversation.otherProfile && conversation.otherUser)
+  .map(conversation => String(conversation.otherUser)))];
+if(missingProfileIds.length){
+  try{
+    const { data:profiles, error:profileError } = await supabase
+      .from("profiles")
+      .select("id,name,surname,dealership_name,account_type,avatar_url")
+      .in("id", missingProfileIds);
+    if(profileError){
+      console.warn("Could not load conversation participant profiles:", profileError);
+    }else{
+      const profileMap = new Map((profiles || []).map(profile => [String(profile.id), profile]));
+      conversations = conversations.map(conversation => ({
+        ...conversation,
+        otherProfile:conversation.otherProfile || profileMap.get(String(conversation.otherUser)) || null
+      }));
+    }
+  }catch(profileError){
+    console.warn("Could not load conversation participant profiles:", profileError);
+  }
+}
+
+/* =====================================
+ATTACH PREFERENCES
+===================================== */
+
+const uniqueUsers = useCachedInbox ? [] : [
+
+...new Set(
+conversations.map(
+c=>c.otherUser
+)
+)
+
+];
+
+const presenceList =
+await Promise.all(
+
+uniqueUsers.map(userId=>
+getUserPresence(userId)
+)
+
+);
+
+if(loadToken !== loadSequence){
+return;
+}
+
+if(!useCachedInbox) conversations =
+conversations.map(c=>{
+
+  const presence =
+presenceList.find(
+p => String(p?.user_id) === String(c.otherUser)
+);
+
+const pref =
+conversationPrefs.find(p=>
+
+p.other_user_id ===
+c.otherUser
+
+&&
+
+String(p.vehicle_id) ===
+String(c.latest?.vehicle_id)
+
+);
+
+return {
+
+...c,
+
+isPinned:
+pref?.is_pinned || false,
+
+isArchived:
+pref?.is_archived || false,
+
+isOnline:
+presence?.is_online || false,
+
+isTyping:
+presence?.is_typing || false,
+
+lastSeen:
+presence?.last_seen || null
+
+};
+
+});
+
+if(!useCachedInbox){
+  cachedInboxConversations = conversations.map(conversation=>({...conversation}));
+}
+
+/* =====================================
+SEARCH FILTER
+===================================== */
+
+const unfilteredConversations = conversations;
+
+unfilteredConversations.forEach(conversation=>{
+  conversation.unread = countUnreadMessagesForUser(conversation,currentMessagingUserId);
+});
+updateMessageFilterCounts(unfilteredConversations);
+
+conversations =
+conversations.filter(c=>{
+
+if(c.isArchived){
+return false;
+}
+
+const leadScore =
+getLeadScore(c);
+const currentUnreadCount = Number(c.unread) || 0;
+
+/* SEARCH */
+if(
+crmSearch &&
+!messageSearchMatches(c,crmSearch)
+){
+return false;
+}
+
+/* FILTERS */
+if(
+crmFilter === "unread" &&
+currentUnreadCount <= 0
+){
+return false;
+}
+
+if(
+crmFilter === "hot" &&
+leadScore < 90
+){
+return false;
+}
+
+if(
+crmFilter === "pinned" &&
+!c.isPinned
+){
+return false;
+}
+
+return true;
+
+});
+
+updateMessageSearchResults(conversations.length);
+const inboxCount = document.getElementById("msgInboxCount");
+const visibleConversationCount = conversations.filter(c=>!c._messagesOutsideCurrentFilter).length;
+if(inboxCount) inboxCount.textContent = `${visibleConversationCount} ${visibleConversationCount === 1 ? "conversation" : "conversations"}`;
+
+/* =====================================
+CRM SORTING
+===================================== */
+
+conversations =
+conversations.sort((a,b)=>{
+
+if(a.isPinned && !b.isPinned) return -1;
+if(!a.isPinned && b.isPinned) return 1;
+const timeA = new Date(a.latest?.created_at || 0).getTime();
+const timeB = new Date(b.latest?.created_at || 0).getTime();
+if(timeA !== timeB) return timeB - timeA;
+return 0;
+
+});
+
+const box =
+document.getElementById(
+"messagesContainer"
+);
+
+if(!box){
+return;
+}
+
+captureActiveThreadScroll();
+
+const currentWorkspace = box.querySelector(".msg-workspace-grid");
+const currentList = currentWorkspace?.querySelector(".msg-list");
+const currentThreadColumn = currentWorkspace?.querySelector(".msg-thread-col");
+
+if(userFilterChange && activeConversation){
+  const stillVisible = conversations.some(c =>
+    String(c.latest?.vehicle_id) === String(activeConversation.vehicleId) &&
+    String(c.otherUser) === String(activeConversation.otherUserId)
+  );
+  if(!stillVisible){
+    activeConversation = null;
+    threadRequestGeneration++;
+    threadLoading = false;
+    setMobileChatOpen(false);
+  }
+}
+
+if(activeConversation && !conversations.some(c =>
+  String(c.latest?.vehicle_id) === String(activeConversation.vehicleId) &&
+  String(c.otherUser) === String(activeConversation.otherUserId)
+)){
+  const retained = unfilteredConversations.find(c =>
+    String(c.latest?.vehicle_id) === String(activeConversation.vehicleId) &&
+    String(c.otherUser) === String(activeConversation.otherUserId)
+  );
+  if(retained && !userFilterChange){
+    conversations.push({...retained, _messagesOutsideCurrentFilter:true});
+  }else{
+    activeConversation = null;
+    threadRequestGeneration++;
+    threadLoading = false;
+    setMobileChatOpen(false);
+  }
+}
+
+if(!conversations.length){
+window.currentConversations = [];
+const inboxCount = document.getElementById("msgInboxCount");
+if(inboxCount) inboxCount.textContent = "0 conversations";
+activeConversation = null;
+threadRequestGeneration++;
+threadLoading = false;
+setMobileChatOpen(false);
+
+const filteredEmpty = Boolean(crmSearch) || crmFilter !== "all";
+const emptyListMarkup = `
+<div class="msg-row msg-empty-state">
+  <div class="msg-empty-icon${filteredEmpty ? " msg-empty-icon-search" : ""}">${filteredEmpty ? "ðŸ”" : "ðŸ’¬"}</div>
+  <p class="msg-empty-title">${filteredEmpty ? "No matching conversations" : "No conversations yet"}</p>
+  <p class="msg-empty-sub">${filteredEmpty ? "No conversations match your current search or filter." : "Buyer enquiries about your vehicles will appear here."}</p>
+  ${filteredEmpty ? '<button onclick="clearMessagesSearch()" class="btn btn-dark btn-sm">Clear search</button>' : ""}
+</div>`;
+
+if(currentList && currentThreadColumn){
+  closeMenusWithin(currentList);
+  currentList.innerHTML = emptyListMarkup;
+  syncInboxExpansionControl(currentList,0);
+  currentThreadColumn.innerHTML = renderMessagesEmptyThreadState();
+  return;
+}
+
+const isFiltered =
+Boolean(crmSearch) ||
+crmFilter !== "all";
+
+box.innerHTML = `
+<div class="msg-workspace-grid">
+
+<div id="messagesList" class="msg-list">
+
+<div class="msg-row msg-empty-state">
+
+${
+isFiltered
+? `
+
+<div class="msg-empty-icon msg-empty-icon-search">
+🔍
+</div>
+
+<p class="msg-empty-title">No matching conversations</p>
+
+<p class="msg-empty-sub">No conversations match your current search or filter.</p>
+
+<button
+onclick="clearMessagesSearch()"
+class="btn btn-dark btn-sm"
+>
+Clear Search
+</button>
+
+`
+: `
+
+<div class="msg-empty-icon">
+💬
+</div>
+
+<p class="msg-empty-title">No conversations yet</p>
+
+<p class="msg-empty-sub">Buyer enquiries about your vehicles will appear here.</p>
+
+`
+}
+
+</div>
+
+</div>
+
+<div class="msg-thread-col">
+
+<div class="msg-thread-card msg-thread-placeholder">
+
+<div class="msg-chat-header">
+
+<div class="msg-avatar msg-avatar-idle">HU</div>
+
+<div class="min-w-0">
+
+<p class="msg-chat-title">No active conversation</p>
+
+<p class="msg-chat-sub">${escapeMessageHtml(conversationVehicleTitle)}${conversation.vehicle?.year ? ` � ${escapeMessageHtml(conversation.vehicle.year)}` : ""}${conversation.vehicle?.price != null ? ` � R ${Number(conversation.vehicle.price).toLocaleString("en-ZA")}` : ""}${conversation.isTyping ? " � typing�" : ""}</p>
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+
+</div>
+`;
+
+syncInboxExpansionControl(box.querySelector(".msg-list"),0);
+
+
+return;
+
+
+}
+
+
+
+/* =========================================
+CONVERSATION LIST (COMPACT ROWS) + THREAD COLUMN
+Purely presentational rebuild of loadMessages()
+output. All ids, handlers, filtering, sorting and
+preserve-open-thread behaviour are unchanged.
+========================================= */
+
+let renderedConversationCount = 0;
+const listHtml =
+conversations.map((c,index)=>{
+
+if(c._messagesOutsideCurrentFilter) return "";
+const rowVisibilityClass = renderedConversationCount >= MESSAGES_INBOX_COLLAPSED_LIMIT ? "msg-inbox-row-collapsed" : "";
+renderedConversationCount++;
+
+const buyerName = messageParticipantName(c);
+const buyerAvatar = c.otherProfile?.avatar_url || "";
+const vehicleTitle = [c.vehicle?.make, c.vehicle?.model].filter(Boolean).join(" ") || "Vehicle details unavailable";
+const vehicleImage = getMessageVehicleImage(c.vehicle);
+
+return `
+<article class="
+message-conversation-card
+msg-row
+${c.unread > 0 ? 'message-unread-card' : ''}
+${activeConversation && String(activeConversation.vehicleId) === String(c.latest?.vehicle_id) && String(activeConversation.otherUserId) === String(c.otherUser) ? 'msg-row-active' : ''}
+${rowVisibilityClass}
+" data-conversation-index="${index}">
+
+<button type="button" class="msg-row-select" onclick="openConversation(${index})" aria-label="Open conversation with ${escapeMessageHtml(buyerName)} about ${escapeMessageHtml(vehicleTitle)}">
+
+<div class="msg-row-top">
+
+${buyerAvatar
+  ? `<img class="msg-avatar msg-row-avatar" src="${escapeMessageHtml(buyerAvatar)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'msg-avatar msg-row-avatar msg-row-avatar-fallback',textContent:'${escapeMessageHtml(messageParticipantInitials(c))}'}))">`
+  : `<span class="msg-avatar msg-row-avatar msg-row-avatar-fallback" aria-hidden="true">${escapeMessageHtml(messageParticipantInitials(c))}</span>`}
+
+<span class="msg-row-buyer">
+  <span class="msg-row-title">${highlightMessageSearch(buyerName)}</span>
+  <span class="msg-row-meta">${escapeMessageHtml(c.vehicle?.year || "")} ${c.vehicle?.year ? "·" : ""} ${c.vehicle?.price != null ? `R ${Number(c.vehicle.price).toLocaleString("en-ZA")}` : ""}</span>
+</span>
+
+<span class="msg-row-status ${c.unread > 0 ? 'msg-row-status-unread' : 'msg-row-status-read'}">
+${c.unread > 0
+? `<span class="msg-row-status-dot"></span>
+<span class="msg-row-status-text">Unread</span>
+<span class="message-unread-badge msg-row-badge">
+${c.unread}
+</span>`
+: `<span class="msg-row-status-text">Read</span>`
+}
+</span>
+
+</div>
+
+<div class="msg-row-vehicle">
+  ${vehicleImage
+    ? `<img class="msg-row-vehicle-image" src="${escapeMessageHtml(vehicleImage)}" alt="" loading="lazy" onerror="this.classList.add('msg-vehicle-image-unavailable');this.removeAttribute('src')">`
+    : `<span class="msg-row-vehicle-image msg-row-vehicle-fallback" aria-hidden="true">Vehicle</span>`}
+  <span class="msg-row-vehicle-title">${highlightMessageSearch(vehicleTitle)}${c.vehicle?.year ? ` · ${highlightMessageSearch(c.vehicle.year)}` : ""}</span>
+</div>
+
+<span class="msg-row-preview">${highlightMessageSearch(c.latest?.message || "No messages yet")}</span>
+
+<span class="msg-row-bottom">
+  <span class="msg-row-time">${c.latest?.created_at ? formatSATime(c.latest.created_at) : "New conversation"}</span>
+  ${c.isPinned ? `<span class="msg-row-pin">Pinned</span>` : ""}
+</span>
+</button>
+
+<details class="msg-row-menu">
+  <summary aria-label="Conversation actions" title="Conversation actions">•••</summary>
+  <div class="msg-row-menu-panel" popover="auto" role="group" aria-label="Conversation actions">
+    <button type="button" data-action="read" onclick="event.stopPropagation();toggleConversationRead(${index})">${c.unread > 0 ? "Mark Read" : "Mark Unread"}</button>
+    <button type="button" data-phone="${escapeMessageHtml(c.latest?.phone || "")}" onclick="event.stopPropagation();replyWhatsapp(this.dataset.phone)">WhatsApp</button>
+    <button type="button" onclick="event.stopPropagation();toggleConversationPin(${index})">${c.isPinned ? "Unpin conversation" : "Pin conversation"}</button>
+    <button type="button" class="msg-menu-delete" onclick="event.stopPropagation();deleteConversation(${index})">Delete conversation</button>
+  </div>
+</details>
+
+</article>
+`;
+
+}).join("");
+
+const threadsHtml =
+conversations.map((c,index)=>`
+
+<div
+id="conversation-${index}"
+data-conversation-key="${escapeMessageHtml(messageConversationKey(c.otherUser, c.latest?.vehicle_id))}"
+class="hidden msg-thread-panel"
+></div>
+
+`).join("");
+
+if(currentList && currentThreadColumn){
+  closeMenusWithin(currentList);
+  const hasVisibleConversations = conversations.some(conversation => !conversation._messagesOutsideCurrentFilter);
+  currentList.innerHTML = hasVisibleConversations ? listHtml : `
+    <div class="msg-row msg-empty-state">
+      <div class="msg-empty-icon msg-empty-icon-search">ðŸ”</div>
+      <p class="msg-empty-title">No matching conversations</p>
+      <p class="msg-empty-sub">No conversations match your current search or filter.</p>
+      <button onclick="clearMessagesSearch()" class="btn btn-dark btn-sm">Clear search</button>
+    </div>`;
+  syncInboxExpansionControl(currentList,renderedConversationCount);
+  window.currentConversations = conversations;
+
+  const panelsByKey = new Map([...currentThreadColumn.querySelectorAll(".msg-thread-panel[data-conversation-key]")]
+    .map(panel => [panel.dataset.conversationKey, panel]));
+  const retainedPanelKeys = new Set();
+  let activeIndex = -1;
+
+  conversations.forEach((conversation,index)=>{
+    const key = messageConversationKey(conversation.otherUser, conversation.latest?.vehicle_id);
+    let panel = panelsByKey.get(key);
+    if(!panel){
+      panel = document.createElement("div");
+      panel.className = "hidden msg-thread-panel";
+      panel.dataset.conversationKey = key;
+      currentThreadColumn.appendChild(panel);
+    }
+    panel.dataset.conversationKey = key;
+    reindexThreadPanel(panel,index);
+    if(activeConversation && String(activeConversation.vehicleId) === String(conversation.latest?.vehicle_id) && String(activeConversation.otherUserId) === String(conversation.otherUser)){
+      activeIndex = index;
+      panel.classList.remove("hidden");
+    }else{
+      panel.classList.add("hidden");
+    }
+    retainedPanelKeys.add(key);
+  });
+
+  panelsByKey.forEach((panel,key)=>{
+    if(!retainedPanelKeys.has(key)) panel.remove();
+  });
+
+  if(activeIndex >= 0){
+    markSelectedRow(activeIndex);
+    const activePanel = document.getElementById(`conversation-${activeIndex}`);
+    if(activePanel && messageReplyDraftActive){
+      messageReplyDraftActive.index = activeIndex;
+    }
+    const eventRows = [realtimeEvent?.new, realtimeEvent?.old].filter(Boolean);
+    if(options.refreshActiveThread || (realtimeEvent && eventRows.some(row => messageRowMatchesConversation(row, activeConversation)))){
+      openConversation(activeIndex,true,{preserveComposer:true});
+    }
+  }else{
+    markSelectedRow(-1);
+    const placeholder = currentThreadColumn.querySelector(".msg-thread-placeholder");
+    if(placeholder) placeholder.outerHTML = renderMessagesEmptyThreadState();
+    else currentThreadColumn.insertAdjacentHTML("afterbegin",renderMessagesEmptyThreadState());
+  }
+  return;
+}
+
+box.innerHTML = `
+<div class="msg-workspace-grid">
+
+<div id="messagesList" class="msg-list">
+
+${listHtml}
+
+</div>
+
+<div class="msg-thread-col">
+
+${renderMessagesEmptyThreadState()}
+
+${threadsHtml}
+
+</div>
+
+</div>
+`;
+
+syncInboxExpansionControl(box.querySelector(".msg-list"),renderedConversationCount);
+
+window.currentConversations =
+conversations;
+
+/* =====================================
+PRESERVE OPEN THREAD
+Re-open the currently active conversation
+after any list refresh (realtime OR manual
+actions like mark read/unpin/send reply)
+so the open chat is never collapsed.
+===================================== */
+
+if(activeConversation){
+
+const conversationIndex =
+conversations.findIndex(c=>
+
+String(c.latest?.vehicle_id) ===
+String(activeConversation.vehicleId)
+
+&&
+
+String(c.otherUser) ===
+String(activeConversation.otherUserId)
+
+);
+
+if(conversationIndex >= 0){
+
+requestAnimationFrame(()=>{
+
+openConversation(
+conversationIndex,
+true
+);
+
+});
+
+}
+
+}
+
+}
+
+/* =========================================
+CRM HELPERS
+========================================= */
+function formatSATime(date){
+
+if(!date){
+return "";
+}
+
+const now =
+new Date();
+
+const saDate =
+new Date(
+new Date(date).toLocaleString(
+'en-US',
+{
+timeZone:'Africa/Johannesburg'
+}
+)
+);
+
+const diffMs =
+now - saDate;
+
+const diffMinutes =
+Math.floor(
+diffMs / 60000
+);
+
+const diffHours =
+Math.floor(
+diffMinutes / 60
+);
+
+const diffDays =
+Math.floor(
+diffHours / 24
+);
+
+/* =====================================
+JUST NOW
+===================================== */
+
+if(diffMinutes < 1){
+return "Just now";
+}
+
+/* =====================================
+MINUTES
+===================================== */
+
+if(diffMinutes < 60){
+
+return `${diffMinutes} min${diffMinutes !== 1 ? 's' : ''} ago`;
+
+}
+
+/* =====================================
+HOURS
+===================================== */
+
+if(diffHours < 24){
+
+return `${diffHours} hour${diffHours !== 1 ? 's' : ''} ago`;
+
+}
+
+/* =====================================
+YESTERDAY
+===================================== */
+
+if(diffDays === 1){
+
+return `Yesterday • ${
+new Intl.DateTimeFormat(
+'en-ZA',
+{
+timeZone:'Africa/Johannesburg',
+hour:'2-digit',
+minute:'2-digit',
+hour12:false
+}
+).format(new Date(date))
+}`;
+
+}
+
+/* =====================================
+WITHIN WEEK
+===================================== */
+
+if(diffDays < 7){
+
+return new Intl.DateTimeFormat(
+'en-ZA',
+{
+timeZone:'Africa/Johannesburg',
+weekday:'long',
+hour:'2-digit',
+minute:'2-digit',
+hour12:false
+}
+).format(new Date(date));
+
+}
+
+/* =====================================
+FULL DATE
+===================================== */
+
+return new Intl.DateTimeFormat(
+'en-ZA',
+{
+timeZone:'Africa/Johannesburg',
+
+day:'2-digit',
+month:'short',
+year:'numeric',
+
+hour:'2-digit',
+minute:'2-digit',
+
+hour12:false
+}
+).format(new Date(date));
+
+}
+
+function escapeMessageHtml(value){
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;"
+  })[char]);
+}
+
+function getMessageVehicleImage(vehicle){
+  let images = vehicle?.images;
+  if(typeof images === "string"){
+    try{ images = JSON.parse(images); }catch(error){ images = []; }
+  }
+  return vehicle?.image_url || (Array.isArray(images) ? images[0] : "") || "";
+}
+
+function messageConversationKey(otherUserId, vehicleId){
+  return `${String(otherUserId)}_${String(vehicleId)}`;
+}
+
+function messageRowMatchesConversation(message, conversation){
+  if(!message || !conversation || !currentMessagingUserId) return false;
+  if(String(message.vehicle_id) !== String(conversation.vehicleId)) return false;
+  const otherUserId = String(conversation.otherUserId);
+  const userId = String(currentMessagingUserId);
+  return (String(message.sender_id) === userId && String(message.receiver_id) === otherUserId) ||
+    (String(message.sender_id) === otherUserId && String(message.receiver_id) === userId);
+}
+
+function renderMessageVehicleSummary(vehicle){
+  const image = getMessageVehicleImage(vehicle);
+  const title = [vehicle?.make,vehicle?.model].filter(Boolean).join(" ") || "Vehicle unavailable";
+  const details = [vehicle?.year,vehicle?.variant].filter(Boolean).join(" · ") || "Vehicle details unavailable";
+  const desktopOpen = window.matchMedia("(min-width: 1024px)").matches ? " open" : "";
+  return `
+<details class="msg-vehicle-summary"${desktopOpen}>
+  <summary>
+    ${image
+      ? `<img class="msg-vehicle-summary-image" src="${escapeMessageHtml(image)}" alt="" onerror="this.classList.add('msg-vehicle-image-unavailable');this.removeAttribute('src')">`
+      : `<span class="msg-vehicle-summary-image msg-vehicle-image-unavailable" aria-hidden="true">Vehicle</span>`}
+    <span class="msg-vehicle-summary-copy"><strong>${escapeMessageHtml(title)}</strong><span>${escapeMessageHtml(details)}</span></span>
+    <span class="msg-vehicle-summary-price">${vehicle?.price != null ? `R ${Number(vehicle.price).toLocaleString("en-ZA")}` : "Price unavailable"}</span>
+    <span class="msg-vehicle-summary-toggle" aria-hidden="true">⌄</span>
+  </summary>
+  <div class="msg-vehicle-summary-expanded">
+    ${vehicle?.price != null ? `<span>Price <strong>R ${Number(vehicle.price).toLocaleString("en-ZA")}</strong></span>` : ""}
+    ${vehicle?.id ? `<a class="btn btn-dark btn-sm" data-link href="/vehicle/${encodeURIComponent(vehicle.id)}">View Vehicle</a>` : ""}
+  </div>
+</details>`;
+}
+
+function reindexThreadPanel(panel, index){
+  const previousIndex = Number(String(panel.id || "").replace("conversation-", ""));
+  panel.id = `conversation-${index}`;
+  panel.dataset.conversationIndex = String(index);
+  if(!Number.isInteger(previousIndex) || previousIndex === index) return;
+  panel.querySelectorAll("[id]").forEach(element=>{
+    element.id = element.id.replace(/^(replyBox|composeShell)-\d+$/, `$1-${index}`);
+  });
+  panel.querySelectorAll("[onclick],[oninput]").forEach(element=>{
+    ["onclick","oninput"].forEach(attribute=>{
+      const value = element.getAttribute(attribute);
+      if(value){
+        element.setAttribute(attribute, value.replace(/\b(openConversation|toggleConversationRead|toggleConversationPin|deleteConversation|sendReply|handleTyping)\(\s*\d+/g, `$1(${index}`));
+      }
+    });
+  });
+}
+
+function renderPendingMessage(item){
+  const failed = item.status === "failed";
+  return `<div id="optimistic-message-${item.clientId}" class="message-bubble message-sent msg-optimistic-message" data-client-message-id="${item.clientId}">
+    <div class="message-bubble-text">${escapeMessageHtml(item.text)}</div>
+    <div class="message-bubble-footer">
+      <div class="message-bubble-time">${escapeMessageHtml(formatSATime(item.created_at))}</div>
+      <div class="message-status ${failed ? "msg-send-failed" : "msg-send-pending"}">
+        ${failed ? `Failed to send <button type="button" class="msg-retry-send" onclick="retryOptimisticMessage('${item.clientId}')">Retry</button>` : "Sending…"}
+      </div>
+    </div>
+  </div>`;
+}
+
+function pendingMessagesFor(otherUserId, vehicleId){
+  return pendingMessagesByConversation.get(messageConversationKey(otherUserId, vehicleId)) || [];
+}
+
+function getLeadScore(conversation){
+
+let score = 0;
+
+if(conversation.unread > 0){
+score += 50;
+}
+
+const latestDate =
+conversation.latest?.created_at
+? new Date(
+conversation.latest.created_at
+).getTime()
+: 0;
+
+const now = Date.now();
+
+const diffHours =
+(now - latestDate)
+/
+(1000 * 60 * 60);
+
+if(diffHours < 2){
+score += 35;
+}
+else if(diffHours < 24){
+score += 20;
+}
+
+const latestMessage =
+String(
+conversation.latest?.message || ""
+).toLowerCase();
+
+if(
+latestMessage.includes("finance") ||
+latestMessage.includes("cash") ||
+latestMessage.includes("buy") ||
+latestMessage.includes("available")
+){
+score += 25;
+}
+
+return score;
+
+}
+
+function getLeadLabel(score){
+
+if(score >= 90){
+
+return {
+label:"Hot Lead",
+className:"crm-hot"
+};
+
+}
+
+if(score >= 55){
+
+return {
+label:"Active Buyer",
+className:"crm-warm"
+};
+
+}
+
+return {
+label:"General Inquiry",
+className:"crm-cold"
+};
+
+}
+
+window.toggleConversationRead =
+async function(index){
+
+const conversation =
+window.currentConversations[index];
+
+if(!conversation){
+return;
+}
+
+/* Obtain the authenticated user through the SAME auth helper the
+   rest of the messaging pipeline already uses (getInboxConversations,
+   markConversationRead, getConversationThread, etc. all call
+   getAuthUser(), which returns the established, cached session for the
+   logged-in user).
+
+   Using a raw supabase.auth.getUser() here was the actual failure:
+   that fresh look-up returned no user in this run (the log "
+   toggleConversationRead aborted: no authenticated user" fired) even
+   though the user was plainly logged in and getInboxConversations had
+   just rendered their conversations via getAuthUser(). That aborted the
+   handler before the Supabase UPDATE could ever run, so the read-state
+   never changed. Switching to getAuthUser() returns the same valid
+   user.id the inbox was built from, so Mark Read / Mark Unread reach
+   the database. */
+const user =
+await getAuthUser();
+
+if(!user){
+console.error(
+"[messages] toggleConversationRead aborted: no authenticated user"
+);
+return;
+}
+
+const vehicleId =
+conversation.latest?.vehicle_id;
+
+const otherUser =
+conversation.otherUser;
+const readUpdateKey = messageConversationKey(otherUser, vehicleId);
+if(readUpdatesInFlight.has(readUpdateKey)) return;
+readUpdatesInFlight.add(readUpdateKey);
+const markingRead = conversation.unread > 0;
+const priorUnreadCount = Number(conversation.unread) || 0;
+const localUnreadMessages = (conversation.messages || []).filter(message =>
+  String(message.receiver_id) === String(user.id) && !message.is_read
+);
+let optimisticReadApplied = false;
+
+function syncReadUi(){
+  conversation.unread = Math.max(0, conversation.unread || 0);
+  syncCachedConversationUnreadState(conversation);
+  const row = document.querySelector(`.msg-row[data-conversation-index="${index}"]`);
+  if(row){
+    row.classList.toggle("hidden",crmFilter === "unread" && conversation.unread <= 0);
+    row.classList.toggle("message-unread-card", conversation.unread > 0);
+    const status = row.querySelector(".msg-row-status");
+    if(status){
+      status.className = `msg-row-status ${conversation.unread > 0 ? "msg-row-status-unread" : "msg-row-status-read"}`;
+      status.innerHTML = conversation.unread > 0
+        ? `<span class="msg-row-status-dot"></span><span class="msg-row-status-text">Unread</span><span class="message-unread-badge msg-row-badge">${conversation.unread}</span>`
+        : `<span class="msg-row-status-dot"></span><span class="msg-row-status-text">Read</span>`;
+    }
+    const action = row.querySelector('[data-action="read"]');
+    if(action) action.textContent = conversation.unread > 0 ? "Mark Read" : "Mark Unread";
+    const threadAction = document.querySelector(`#conversation-${index} [data-action="read"]`);
+    if(threadAction) threadAction.textContent = conversation.unread > 0 ? "Mark Read" : "Mark Unread";
+    if(crmFilter === "unread" && conversation.unread <= 0) row.classList.add("hidden");
+  }
+  const threadPanel = document.getElementById(`conversation-${index}`);
+  if(threadPanel){
+    threadPanel.querySelectorAll(".message-unread-divider").forEach(divider=>divider.remove());
+    if(conversation.unread > 0){
+      const firstUnread = (conversation.messages || []).find(message =>
+        String(message.receiver_id) === String(user.id) && !message.is_read
+      );
+      const messageNode = firstUnread?.id
+        ? threadPanel.querySelector(`[data-message-id="${firstUnread.id}"]`)
+        : null;
+      if(messageNode){
+        messageNode.insertAdjacentHTML("beforebegin", '<div class="message-unread-divider"><span>Unread Messages</span></div>');
+      }
+    }
+  }
+}
+
+if(markingRead){
+  localUnreadMessages.forEach(message => { message.is_read = true; });
+  localUnreadMessages.forEach(message => {
+    if(message.id) locallyHandledReadMessageIds.add(String(message.id));
+  });
+  conversation.unread = 0;
+  window.adjustDashboardUnreadMessageBadge?.(-priorUnreadCount);
+  syncReadUi();
+  optimisticReadApplied = true;
+}
+
+/* Root cause of the "Mark Read does nothing" bug:
+the api.js markConversationRead() / markMessageNotificationsRead()
+wrappers discard the Supabase result and error (they `await` the
+update and return nothing), so a failed / empty update was silently
+swallowed AND — because this handler had no try/finally — any thrown
+write aborted before `loadMessages()`, leaving the UI permanently
+frozen on the old unread state.
+
+We persist read/unread using the SAME is_read field and the SAME
+query semantics (matching the mark-unread path that already writes
+directly from this file), but the write is now awaited and its error
+is surfaced. `finally` guarantees `loadMessages()` always re-renders
+the list from the real persisted conversation state. */
+try{
+
+/* =====================================
+CONFIRM THE LIVE SESSION BEFORE WRITE
+
+getAuthUser()/getUser() can report a user
+while the JWT attached to REST requests is
+expired — PostgREST then evaluates the
+UPDATE as "anon", RLS filters every row,
+and the database returns success with 0
+changed rows. This is the same pitfall
+documented on createVehicleInterest() in
+js/api.js. Refresh the session when it is
+expired / expiring within 60s so the
+UPDATE carries a valid authenticated JWT.
+===================================== */
+
+let { data:writeSession } =
+await supabase.auth.getSession();
+
+if(!writeSession?.session){
+throw new Error("SESSION_REQUIRED");
+}
+
+const writeExpiresAtMs =
+writeSession.session.expires_at
+? writeSession.session.expires_at * 1000
+: null;
+
+if(
+writeExpiresAtMs &&
+Date.now() > writeExpiresAtMs - 60000
+){
+
+const { data:refreshedSession } =
+await supabase.auth.refreshSession();
+
+if(!refreshedSession?.session){
+throw new Error("SESSION_REFRESH_FAILED");
+}
+
+writeSession = refreshedSession;
+
+}
+
+if(markingRead){
+
+/* MARK AS READ — all incoming messages for this
+conversation (incoming message → current user). */
+/* Write WITH .select("id") so PostgREST returns
+the rows it actually updated — a silent 0-row
+match can then be detected instead of trusted. */
+const { data:readRows, error:readError } =
+await supabase
+.from("messages")
+.update({
+is_read:true
+})
+.eq("vehicle_id", vehicleId)
+.eq("sender_id", otherUser)
+.eq("receiver_id", user.id)
+.eq("is_read", false)
+.select("id");
+
+if(readError){
+throw readError;
+}
+
+const confirmedIds = new Set((readRows || []).map(row => String(row.id)));
+if(priorUnreadCount > 0 && confirmedIds.size === 0){
+  throw new Error("MARK_READ_DID_NOT_PERSIST");
+}
+localUnreadMessages.forEach(message => {
+  if(!confirmedIds.has(String(message.id))) message.is_read = false;
+  if(!confirmedIds.has(String(message.id))) locallyHandledReadMessageIds.delete(String(message.id));
+});
+confirmedIds.forEach(id => {
+  locallyHandledReadMessageIds.add(id);
+  setTimeout(()=>locallyHandledReadMessageIds.delete(id), 3000);
+});
+const confirmedCount = confirmedIds.size;
+conversation.unread = Math.max(0, priorUnreadCount - confirmedCount);
+if(priorUnreadCount !== confirmedCount){
+  window.adjustDashboardUnreadMessageBadge?.(priorUnreadCount - confirmedCount);
+}
+syncReadUi();
+
+}else{
+
+/* MARK AS UNREAD — latest incoming message */
+const { data:latestMsg, error:selError } =
+await supabase
+.from("messages")
+.select("id")
+.eq("vehicle_id", vehicleId)
+.eq("sender_id", otherUser)
+.eq("receiver_id", user.id)
+.order("created_at", {
+ascending:false
+})
+.limit(1)
+.maybeSingle();
+
+if(selError){
+throw selError;
+}
+
+if(latestMsg?.id){
+
+locallyHandledReadMessageIds.add(String(latestMsg.id));
+
+const { data:unreadRows, error:unreadError } =
+await supabase
+.from("messages")
+.update({
+is_read:false
+})
+.eq("id", latestMsg.id)
+.select("id");
+
+if(unreadError){
+throw unreadError;
+}
+
+/* VERIFY PERSISTENCE — confirm the message is
+now actually unread in the database. */
+const { data:unreadVerify, error:unreadVerifyError } =
+await supabase
+.from("messages")
+.select("id, is_read")
+.eq("id", latestMsg.id)
+.maybeSingle();
+
+if(unreadVerifyError){
+throw unreadVerifyError;
+}
+
+if(!unreadVerify?.id || unreadVerify.is_read !== false){
+
+console.error(
+"[messages] Mark Unread did NOT persist:",
+{
+vehicleId,
+otherUser,
+matchedRows: unreadRows?.length || 0,
+messageId: latestMsg.id
+}
+);
+
+throw new Error("MARK_UNREAD_DID_NOT_PERSIST");
+
+}
+
+window.adjustDashboardUnreadMessageBadge?.(1);
+conversation.unread = 1;
+const unreadMessage = (conversation.messages || []).find(message => String(message.id) === String(latestMsg.id));
+if(unreadMessage) unreadMessage.is_read = false;
+setTimeout(()=>locallyHandledReadMessageIds.delete(String(latestMsg.id)), 3000);
+syncReadUi();
+
+}
+
+}
+
+}catch(err){
+
+if(optimisticReadApplied){
+  localUnreadMessages.forEach(message => { message.is_read = false; });
+  localUnreadMessages.forEach(message => locallyHandledReadMessageIds.delete(String(message.id)));
+  conversation.unread = priorUnreadCount;
+  window.adjustDashboardUnreadMessageBadge?.(priorUnreadCount);
+  syncReadUi();
+}
+
+/* Never silently continue on failure — surface the actual
+error, identifiers and PostgREST code/hint so the exact
+point of failure (auth, RLS or query) is diagnosable. */
+console.error(
+"[messages] toggleConversationRead failed",
+{
+vehicleId,
+otherUser,
+receiverId: user.id,
+code: err?.code || null,
+detail: err?.detail || null,
+hint: err?.hint || null,
+message: err?.message || String(err)
+}
+);
+
+/* A read-state change that fails must never look
+like a no-op click — tell the user explicitly. */
+toast(
+"Could not update read state" +
+(err?.code ? ` (${err.code})` : "") +
+": " +
+(err?.message || "unknown error")
+);
+
+}finally{
+readUpdatesInFlight.delete(readUpdateKey);
+
+/* Mark Read already patched the open inbox and shared badge in place.
+   Mark Unread still reloads so its latest-message state is re-read. */
+if(!markingRead) await loadMessages({refreshActiveThread:true});
+
+}
+
+};
+
+/* =========================================
+PIN / UNPIN CONVERSATION
+Uses the existing pinConversation /
+unpinConversation API functions and refreshes
+the local preferences so the Pinned filter,
+sorting and row badge stay in sync.
+========================================= */
+
+window.toggleConversationPin =
+async function(index){
+
+const conversation =
+window.currentConversations[index];
+
+if(!conversation){
+return;
+}
+
+try{
+
+if(conversation.isPinned){
+
+await unpinConversation({
+
+vehicleId:
+conversation.latest.vehicle_id,
+
+otherUserId:
+conversation.otherUser
+
+});
+
+}else{
+
+await pinConversation({
+
+vehicleId:
+conversation.latest.vehicle_id,
+
+otherUserId:
+conversation.otherUser
+
+});
+
+}
+
+/* Re-read preferences so isPinned flags
+are authoritative before re-rendering */
+
+conversationPrefs =
+await getConversationPreferences();
+
+await loadMessages();
+
+}
+catch(error){
+
+/* Keep the conversation visible and the
+current state intact on failure */
+
+console.error(
+"Pin/unpin conversation failed:",
+error
+);
+
+alert(
+"Failed to update pin status"
+);
+
+}
+
+};
+
+window.replyWhatsapp = function(phone){
+
+if(!phone){
+
+alert("No phone number available");
+return;
+
+}
+
+const cleaned =
+String(phone)
+.replace(/\D/g,"");
+
+window.open(
+`https://wa.me/${cleaned}`,
+"_blank"
+);
+
+};
+
+/* =========================================
+OPEN THREAD
+========================================= */
+
+/* =========================================
+SELECTED ROW STATE (PHASE 2)
+Highlights the conversation row matching the
+currently open thread. Purely presentational.
+========================================= */
+
+function markSelectedRow(selectedIndex){
+
+document
+.querySelectorAll(
+".msg-list .msg-row"
+)
+.forEach((row,rowIndex)=>{
+
+row.classList.toggle(
+"msg-row-active",
+rowIndex === selectedIndex
+);
+
+});
+
+}
+
+function syncConversationUnreadRow(conversation){
+  const index = (window.currentConversations || []).indexOf(conversation);
+  if(index < 0) return;
+  const row = document.querySelector(`.msg-row[data-conversation-index="${index}"]`);
+  if(!row) return;
+  const unread = Number(conversation.unread) || 0;
+  row.classList.toggle("message-unread-card", unread > 0);
+  const status = row.querySelector(".msg-row-status");
+  if(status){
+    status.className = `msg-row-status ${unread > 0 ? "msg-row-status-unread" : "msg-row-status-read"}`;
+    status.innerHTML = unread > 0
+      ? `<span class="msg-row-status-dot"></span><span class="msg-row-status-text">Unread</span><span class="message-unread-badge msg-row-badge">${unread}</span>`
+      : `<span class="msg-row-status-dot"></span><span class="msg-row-status-text">Read</span>`;
+  }
+  const action = row.querySelector('[data-action="read"]');
+  if(action) action.textContent = unread > 0 ? "Mark Read" : "Mark Unread";
+  const threadAction = document.querySelector(`#conversation-${index} [data-action="read"]`);
+  if(threadAction) threadAction.textContent = unread > 0 ? "Mark Read" : "Mark Unread";
+  if(crmFilter === "unread" && unread <= 0) row.classList.add("hidden");
+}
+
+async function markIncomingMessagesReadOnOpen(conversation, thread){
+  const user = currentMessagingUserId
+    ? { id:currentMessagingUserId }
+    : await getAuthUser();
+  if(!user || !conversation) return false;
+  conversation.messages = thread || conversation.messages || [];
+
+  const unreadIds = (thread || [])
+    .filter(message =>
+      String(message.receiver_id) === String(user.id) &&
+      !message.is_read &&
+      message.id
+    )
+    .map(message => message.id);
+  if(!unreadIds.length) return true;
+
+  const vehicleId = conversation.latest?.vehicle_id || "general";
+  const key = messageConversationKey(conversation.otherUser, vehicleId);
+  if(readUpdatesInFlight.has(key)) return false;
+  readUpdatesInFlight.add(key);
+
+  const updatedSet = new Set(unreadIds.map(String));
+  (thread || []).forEach(message => {
+    if(updatedSet.has(String(message.id))) message.is_read = true;
+  });
+  conversation.unread = Math.max(0, (conversation.unread || 0) - unreadIds.length);
+  syncConversationUnreadRow(conversation);
+  window.adjustDashboardUnreadMessageBadge?.(-unreadIds.length);
+  unreadIds.forEach(id => locallyHandledReadMessageIds.add(String(id)));
+
+  try{
+    const { data:updatedRows, error } = await supabase
+      .from("messages")
+      .update({ is_read:true })
+      .eq("receiver_id", user.id)
+      .in("id", unreadIds)
+      .select("id");
+
+    const updatedIds = new Set((updatedRows || []).map(row => String(row.id)));
+    const allUpdated = !error && unreadIds.every(id => updatedIds.has(String(id)));
+    if(!allUpdated){
+      console.error("Could not mark opened conversation read:", {
+        vehicleId:conversation.latest.vehicle_id,
+        otherUser:conversation.otherUser,
+        receiverId:user.id,
+        requestedIds:unreadIds,
+        updatedIds:[...updatedIds],
+        error:error || null
+      });
+    }
+
+    const missedIds = unreadIds.filter(id => !updatedIds.has(String(id)));
+    if(missedIds.length){
+      missedIds.forEach(id => {
+        const message = (thread || []).find(item => String(item.id) === String(id));
+        if(message) message.is_read = false;
+        locallyHandledReadMessageIds.delete(String(id));
+      });
+      conversation.unread = (conversation.unread || 0) + missedIds.length;
+      syncConversationUnreadRow(conversation);
+      window.adjustDashboardUnreadMessageBadge?.(missedIds.length);
+      toast("Some messages could not be marked as read. Please try again.");
+    }
+    unreadIds.forEach(id => setTimeout(()=>locallyHandledReadMessageIds.delete(String(id)), 3000));
+    return allUpdated;
+  }catch(error){
+    (thread || []).forEach(message => {
+      if(updatedSet.has(String(message.id))) message.is_read = false;
+    });
+    conversation.unread = (conversation.unread || 0) + unreadIds.length;
+    syncConversationUnreadRow(conversation);
+    window.adjustDashboardUnreadMessageBadge?.(unreadIds.length);
+    unreadIds.forEach(id => locallyHandledReadMessageIds.delete(String(id)));
+    console.error("Could not mark opened conversation read:", error);
+    toast("Could not mark messages as read. They may still appear unread.");
+    return false;
+  }finally{
+    readUpdatesInFlight.delete(key);
+  }
+}
+
+function currentConversationIndexForKey(conversationKey){
+  return (window.currentConversations || []).findIndex(conversation =>
+    messageConversationKey(conversation.otherUser, conversation.latest?.vehicle_id) === conversationKey
+  );
+}
+
+function isCurrentThreadRequest(requestId, conversationKey, threadBox){
+  const currentIndex = currentConversationIndexForKey(conversationKey);
+  return requestId === threadRequestGeneration &&
+    Boolean(messagesPageContainer?.isConnected) &&
+    Boolean(threadBox?.isConnected) &&
+    messageConversationKey(activeConversation?.otherUserId, activeConversation?.vehicleId) === conversationKey &&
+    currentIndex >= 0 &&
+    threadBox.id === `conversation-${currentIndex}` &&
+    threadBox.dataset.conversationKey === conversationKey;
+}
+
+window.openConversation =
+async function(index, preserve=false, options={}){
+
+threadLoading = true;
+let requestId;
+
+try{
+let conversation = window.currentConversations?.[index];
+if(!conversation || !conversation.otherUser || !conversation.latest?.vehicle_id) return;
+
+const conversationKey = messageConversationKey(conversation.otherUser, conversation.latest.vehicle_id);
+const threadBox = document.getElementById(`conversation-${index}`);
+if(!threadBox || threadBox.dataset.conversationKey !== conversationKey) return;
+
+if(!preserve && activeConversation &&
+   (String(activeConversation.otherUserId) !== String(conversation.otherUser) ||
+    String(activeConversation.vehicleId) !== String(conversation.latest?.vehicle_id))){
+  captureActiveThreadScroll();
+}
+
+if(!preserve && !threadBox.classList.contains("hidden") &&
+   activeConversation && messageConversationKey(activeConversation.otherUserId, activeConversation.vehicleId) === conversationKey){
+  setMobileChatOpen(true);
+  markSelectedRow(index);
+  return;
+}
+
+let composerSnapshot = null;
+
+activeConversation = {vehicleId:conversation.latest.vehicle_id,otherUserId:conversation.otherUser};
+requestId = ++threadRequestGeneration;
+
+if(!preserve){
+  document.querySelectorAll('[id^="conversation-"]').forEach(el=>{
+    closeMenusWithin(el);
+    el.classList.add("hidden");
+    if(el !== threadBox) el.innerHTML = "";
+  });
+}
+
+markSelectedRow(index);
+setMobileChatOpen(true);
+threadBox.classList.remove("hidden");
+if(!preserve) threadBox.innerHTML = renderThreadSkeleton();
+
+let thread;
+try{
+  thread = await getConversationThread({
+    vehicleId:conversation.latest.vehicle_id,
+    otherUserId:conversation.otherUser,
+    conversationId:conversation.latest.conversation_id || null,
+    throwOnError:true
+  });
+}catch(threadError){
+  if(!isCurrentThreadRequest(requestId,conversationKey,threadBox)) return;
+  index = currentConversationIndexForKey(conversationKey);
+  if(index < 0) return;
+  console.error("Conversation history could not be loaded:", threadError);
+  threadBox.innerHTML = `<div class="msg-thread-card msg-thread-error" role="alert"><p><strong>Conversation history couldn’t be loaded.</strong></p><p>Check your connection and try again.</p><button type="button" class="btn btn-dark btn-sm" onclick="openConversation(${index}, true)">Try again</button></div>`;
+  return;
+}
+
+if(!isCurrentThreadRequest(requestId,conversationKey,threadBox)) return;
+
+const pendingKey = messageConversationKey(conversation.otherUser, conversation.latest.vehicle_id);
+const pendingForThread = pendingMessagesFor(conversation.otherUser, conversation.latest.vehicle_id);
+if(pendingForThread.length && currentMessagingUserId){
+  const remainingPending = pendingForThread.filter(pending =>
+    !thread.some(message =>
+      String(message.sender_id) === String(currentMessagingUserId) &&
+      String(message.message || "") === String(pending.text) &&
+      Math.abs(new Date(message.created_at || 0).getTime() - new Date(pending.created_at).getTime()) < 120000
+    )
+  );
+  if(remainingPending.length) pendingMessagesByConversation.set(pendingKey, remainingPending);
+  else pendingMessagesByConversation.delete(pendingKey);
+}
+
+const attachments =
+await getMessageAttachments(
+
+thread.map(m=>m.id)
+
+);
+
+if(!isCurrentThreadRequest(requestId,conversationKey,threadBox)) return;
+
+if(!conversation.otherProfile){
+  try{
+    const { data:partnerProfile } = await supabase
+      .from("profiles")
+      .select("id,name,surname,dealership_name,account_type,avatar_url")
+      .eq("id", conversation.otherUser)
+      .maybeSingle();
+    conversation.otherProfile = partnerProfile || null;
+  }catch(error){
+    console.warn("Could not load conversation participant profile:", error);
+  }
+}
+conversation.recipientUnavailable = !conversation.otherProfile || conversation.otherProfile.suspended === true;
+if(!isCurrentThreadRequest(requestId,conversationKey,threadBox)) return;
+index = currentConversationIndexForKey(conversationKey);
+if(index < 0) return;
+conversation = window.currentConversations[index];
+let canConvertConversation = false;
+if(currentMessagingAccountType === "dealer" && conversation.latest?.conversation_id){
+  const { data:canonicalConversation } = await supabase
+    .from("conversations").select("id,buyer_id,seller_id,vehicle_id")
+    .eq("id", conversation.latest.conversation_id).maybeSingle();
+  canConvertConversation = Boolean(canonicalConversation &&
+    String(canonicalConversation.seller_id) === String(currentMessagingUserId) &&
+    String(canonicalConversation.vehicle_id) === String(conversation.latest.vehicle_id) &&
+    String(canonicalConversation.buyer_id) === String(conversation.otherUser));
+}
+const conversationPartnerName = messageParticipantName(conversation);
+const conversationPartnerAvatar = conversation.otherProfile?.avatar_url || "";
+const conversationVehicleTitle = [conversation.vehicle?.make, conversation.vehicle?.model].filter(Boolean).join(" ") || "Vehicle details unavailable";
+const initialUnreadMessage = !preserve
+  ? thread.find(message => String(message.receiver_id) === String(currentMessagingUserId) && !message.is_read)
+  : null;
+
+if(preserve && options.preserveComposer){
+  captureActiveThreadScroll();
+  const oldReplyBox = threadBox.querySelector(".message-reply-box");
+  if(oldReplyBox){
+    composerSnapshot = {
+      value:oldReplyBox.value,
+      focused:document.activeElement === oldReplyBox,
+      start:oldReplyBox.selectionStart,
+      end:oldReplyBox.selectionEnd,
+      direction:oldReplyBox.selectionDirection
+    };
+  }
+}
+
+closeMenusWithin(threadBox);
+
+/* Only persist read-state on a genuine user
+open — NOT on preserve-reopens after list
+refreshes (those already had it marked,
+and re-calling would duplicate API calls
+and re-trigger realtime refreshes) */
+threadBox.innerHTML = `
+<div class="msg-thread-card msg-thread-active">
+
+<div class="msg-chat-header">
+
+<button type="button" class="msg-back-button" onclick="backToConversations()" aria-label="Back to conversations">‹ <span>Conversations</span></button>
+
+${conversationPartnerAvatar
+  ? `<img class="msg-avatar msg-header-avatar" src="${escapeMessageHtml(conversationPartnerAvatar)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'msg-avatar msg-header-avatar',textContent:'${escapeMessageHtml(messageParticipantInitials(conversation))}'}))">`
+  : `<span class="msg-avatar msg-header-avatar" aria-hidden="true">${escapeMessageHtml(messageParticipantInitials(conversation))}</span>`}
+
+<div class="min-w-0">
+
+<p class="msg-chat-title">${escapeMessageHtml(conversationPartnerName)}</p>
+
+<p class="msg-chat-sub">
+${escapeMessageHtml(conversationVehicleTitle)}${conversation.vehicle?.year ? ` � ${escapeMessageHtml(conversation.vehicle.year)}` : ""}${conversation.vehicle?.price != null ? ` � R ${Number(conversation.vehicle.price).toLocaleString("en-ZA")}` : ""}${conversation.isTyping ? " � typing�" : ""}
+</p>
+
+</div>
+
+<div class="msg-chat-header-actions">
+
+${canConvertConversation
+  ? `<button type="button" class="btn btn-gold btn-sm" data-convert-conversation="${escapeMessageHtml(conversation.latest.conversation_id)}" onclick="window.moveConversationToLead(this)">Move to Lead</button>`
+  : ""}
+
+<button
+data-phone="${escapeMessageHtml(conversation.latest?.phone || "")}"
+onclick="replyWhatsapp(this.dataset.phone)"
+class="btn btn-dark btn-sm">
+WhatsApp
+</button>
+<details class="msg-header-menu">
+  <summary aria-label="Conversation actions" title="Conversation actions">•••</summary>
+  <div class="msg-row-menu-panel" popover="auto" role="group" aria-label="Conversation actions">
+    <button type="button" data-action="read" onclick="event.stopPropagation();toggleConversationRead(${index})">${conversation.unread > 0 ? "Mark Read" : "Mark Unread"}</button>
+    <button type="button" onclick="event.stopPropagation();toggleConversationPin(${index})">${conversation.isPinned ? "Unpin conversation" : "Pin conversation"}</button>
+    <button type="button" class="msg-menu-delete" onclick="event.stopPropagation();deleteConversation(${index})">Delete conversation</button>
+  </div>
+</details>
+</div>
+
+</div>
+
+${renderMessageVehicleSummary(conversation.vehicle)}
+
+<div class="message-thread-shell msg-chat-body">
+
+${conversation.crmLeadContext?.message
+  ? `<aside class="msg-crm-enquiry-context" role="note"><strong>Original enquiry from buyer</strong><p>${escapeMessageHtml(conversation.crmLeadContext.message)}</p></aside>`
+  : ""}
+
+${thread.map((m,messageIndex)=>{
+
+const messageAttachments =
+attachments.filter(a=>
+
+a.message_id === m.id
+
+);
+
+/* =====================================
+UNREAD DIVIDER
+===================================== */
+
+const previous =
+thread[messageIndex - 1];
+
+const showUnreadDivider = m.sender_id === conversation.otherUser &&
+  !m.is_read &&
+  (String(m.id) === String(initialUnreadMessage?.id) || !previous || previous.is_read);
+
+return `
+
+${
+showUnreadDivider
+? `
+<div class="
+message-unread-divider
+">
+
+<span>
+Unread Messages
+</span>
+
+</div>
+`
+: ""
+}
+
+<div
+data-message-id="${m.id}"
+class="
+message-bubble
+${
+m.sender_id ===
+conversation.otherUser
+
+? 'message-received'
+
+: 'message-sent'
+}
+">
+
+<div class="
+message-bubble-text
+">
+${m.message || ""}
+</div>
+
+${
+messageAttachments.length
+? `
+
+<div class="
+message-attachments
+">
+
+${messageAttachments.map(file=>`
+
+${
+file.file_type?.startsWith("image/")
+
+? `
+
+<a
+href="${file.file_url}"
+target="_blank"
+class="
+message-image-link
+">
+
+<img
+src="${file.file_url}"
+
+onclick="
+openImageLightbox(
+'${file.file_url}'
+)
+"
+
+class="
+message-image-preview
+cursor-pointer
+"
+/>
+
+</a>
+
+`
+
+: file.file_type?.startsWith("audio/")
+
+? `
+
+<div class="
+voice-message-card
+">
+
+<audio
+controls
+class="
+voice-player
+">
+
+<source
+src="${file.file_url}"
+type="${file.file_type}"
+>
+
+</audio>
+
+</div>
+
+`
+
+: `
+
+<a
+href="${file.file_url}"
+target="_blank"
+class="
+message-file-card
+">
+
+<div class="
+message-file-icon
+">
+📄
+</div>
+
+<div>
+
+<div class="
+message-file-name
+">
+${file.file_name || "Attachment"}
+</div>
+
+<div class="
+message-file-type
+">
+${file.file_type || "File"}
+</div>
+
+</div>
+
+</a>
+
+`
+}
+
+`).join("")}
+
+</div>
+
+`
+: ""
+}
+
+<div class="
+message-reactions
+">
+</div>
+
+<div class="
+message-bubble-footer
+">
+
+<div class="
+message-bubble-time
+">
+${m.created_at
+? formatSATime(
+m.created_at
+)
+: ""}
+</div>
+
+${
+m.sender_id !== conversation.otherUser
+? `
+<div class="
+message-status
+${m.is_read ? 'seen' : 'sent'}
+">
+${m.is_read ? 'Seen' : 'Sent'}
+</div>
+`
+: ""
+}
+
+</div>
+
+</div>
+
+`;
+}).join("")}
+
+${!thread.length && !pendingMessagesFor(conversation.otherUser, conversation.latest?.vehicle_id).length
+  ? `<div class="msg-thread-empty">No messages yet. Start the conversation below.</div>`
+  : ""}
+
+${pendingMessagesFor(conversation.otherUser, conversation.latest?.vehicle_id).map(renderPendingMessage).join("")}
+
+</div>
+
+<div class="message-compose-shell msg-compose" id="composeShell-${index}">
+
+<textarea
+id="replyBox-${index}"
+class="input message-reply-box"
+placeholder="${conversation.recipientUnavailable ? "This account is no longer available" : "Type your reply..."}"
+${conversation.recipientUnavailable ? "disabled aria-disabled=\"true\"" : ""}
+
+oninput="
+window.handleTyping(${index})
+"
+
+></textarea>
+
+<div class="msg-compose-actions">
+
+<span class="msg-compose-hint">Sending as ${escapeMessageHtml(senderDisplayName)}</span>
+
+${conversation.recipientUnavailable ? `<span class="msg-compose-hint" role="status">This account is no longer available for messaging. Your conversation history is preserved.</span>` : ""}
+
+<button
+onclick="sendReply(${index})"
+class="btn btn-gold btn-sm" ${conversation.recipientUnavailable ? "disabled aria-disabled=\"true\"" : ""}>
+
+Send Message
+
+</button>
+
+</div>
+
+</div>
+
+</div>
+`;
+const refreshedReplyBox = threadBox.querySelector(".message-reply-box");
+if(refreshedReplyBox && composerSnapshot){
+  refreshedReplyBox.value = composerSnapshot.value;
+}
+const threadBody = threadBox.querySelector(".message-thread-shell");
+if(threadBody){
+  const conversationKey = messageConversationKey(conversation.otherUser, conversation.latest?.vehicle_id);
+  const savedPosition = threadScrollPositions.get(conversationKey);
+  threadBody.addEventListener("scroll", ()=>{
+    const atBottom = threadBody.scrollHeight - threadBody.scrollTop - threadBody.clientHeight < 48;
+    threadScrollPositions.set(conversationKey, {top:threadBody.scrollTop, atBottom});
+  }, {passive:true});
+  requestAnimationFrame(()=>{
+    if(savedPosition){
+      threadBody.scrollTop = savedPosition.atBottom
+        ? threadBody.scrollHeight
+        : Math.min(savedPosition.top, threadBody.scrollHeight);
+      return;
+    }
+    const unreadDivider = threadBody.querySelector(".message-unread-divider");
+    if(initialUnreadMessage && unreadDivider){
+      threadBody.scrollTop = Math.max(0,
+        unreadDivider.getBoundingClientRect().top - threadBody.getBoundingClientRect().top + threadBody.scrollTop - 14);
+    }else{
+      threadBody.scrollTop = 0;
+    }
+  });
+}
+
+/* PHASE 6C — track which conversation this open thread
+belongs to (the stable buyer + vehicle identity, not the
+shift-prone index), then restore any saved draft into the
+freshly rendered reply box. No draft: behaves exactly as
+before. */
+messageReplyDraftActive = {
+index,
+convKey: messageReplyDraftKeyForIndex(index)
+};
+
+restoreMessageReplyDraft(index);
+
+if(refreshedReplyBox && composerSnapshot?.focused){
+  requestAnimationFrame(()=>{
+    if(!isCurrentThreadRequest(requestId,conversationKey,threadBox)) return;
+    refreshedReplyBox.focus({preventScroll:true});
+    if(Number.isInteger(composerSnapshot.start) && Number.isInteger(composerSnapshot.end)){
+      refreshedReplyBox.setSelectionRange(composerSnapshot.start,composerSnapshot.end,composerSnapshot.direction || "none");
+    }
+  });
+}
+
+if(!preserve){
+  markIncomingMessagesReadOnOpen(conversation, thread);
+}
+
+}finally{
+
+if(requestId === undefined || requestId === threadRequestGeneration) threadLoading = false;
+
+}
+
+};
+
+/* =========================================
+TYPING SYSTEM
+========================================= */
+
+let typingTimeout = null;
+
+window.handleTyping =
+async function(){
+
+await updatePresence({
+isOnline:true,
+isTyping:true
+});
+
+clearTimeout(typingTimeout);
+
+typingTimeout =
+setTimeout(async ()=>{
+
+await updatePresence({
+isOnline:true,
+isTyping:false
+});
+
+}, 1800);
+
+};
+
+/* =========================================
+IMAGE LIGHTBOX
+========================================= */
+
+window.openImageLightbox =
+function(url){
+
+const lightbox =
+document.getElementById(
+"imageLightbox"
+);
+
+const image =
+document.getElementById(
+"lightboxImage"
+);
+
+if(
+!lightbox ||
+!image
+){
+return;
+}
+
+image.src = url;
+
+lightbox.classList.remove(
+"hidden"
+);
+
+document.body.style.overflow =
+"hidden";
+
+};
+
+window.closeImageLightbox =
+function(){
+
+const lightbox =
+document.getElementById(
+"imageLightbox"
+);
+
+if(!lightbox){
+return;
+}
+
+lightbox.classList.add(
+"hidden"
+);
+
+document.body.style.overflow =
+"";
+
+};
+
+
+function safeSendErrorMessage(errorKey){
+  const known = {
+    BUYER_UNAVAILABLE:"This buyer account is no longer available, so the message was not sent.",
+    SELF_MESSAGE_NOT_ALLOWED:"You cannot message your own account.",
+    SELF_CONVERSATION_NOT_ALLOWED:"This conversation has invalid participants and cannot be used.",
+    CONVERSATION_PARTICIPANTS_INVALID:"This conversation no longer matches its participants. Refresh and try again.",
+    CONVERSATION_NOT_FOUND:"This conversation is no longer available. Refresh and try again.",
+    CONVERSATION_LOOKUP_FAILED:"We could not verify this conversation. Please try again later.",
+    BUYER_LOOKUP_FAILED:"We could not verify the buyer account. Please try again later."
+  };
+  return known[errorKey] || "Message could not be sent. Your text is still here; please retry.";
+}
+
+window.moveConversationToLead = async function(button){
+  if(currentMessagingAccountType !== "dealer" || !button || button.disabled) return;
+  const conversationId = button.dataset.convertConversation;
+  if(!conversationId) return;
+  button.disabled = true;
+  button.textContent = "Moving…";
+  try{
+    const { data:leadId, error } = await supabase.rpc("convert_conversation_to_crm_lead", {
+      p_conversation_id:conversationId
+    });
+    const convertedId = Array.isArray(leadId) ? leadId[0] : leadId;
+    if(error || !convertedId) throw error || new Error("Conversion returned no lead ID");
+    button.disabled = false;
+    button.textContent = "View Lead";
+    button.dataset.crmLeadId = String(convertedId);
+    toast("Successfully moved to CRM");
+    button.onclick = ()=>{
+      sessionStorage.setItem("hufaOpenCrmLeadId", String(convertedId));
+      navigate("/dashboard");
+    };
+  }catch(error){
+    console.error("Conversation to CRM lead conversion failed:", error);
+    button.disabled = false;
+    button.textContent = "Move to Lead";
+    toast("Could not move this conversation to CRM. Please try again.");
+  }
+};
+
+window.sendReply =
+async function(index, retryClientId=null){
+
+const conversation =
+window.currentConversations[index];
+
+if(!conversation){
+return;
+}
+if(conversation.recipientUnavailable){
+  toast("This account is no longer available for messaging. Conversation history is preserved.");
+  return;
+}
+
+const input =
+document.getElementById(
+`replyBox-${index}`
+);
+
+const pendingList = pendingMessagesFor(conversation.otherUser, conversation.latest.vehicle_id);
+let pending = retryClientId
+  ? pendingList.find(item => item.clientId === retryClientId)
+  : null;
+const message = pending ? pending.text : input.value.trim();
+
+if(!message){
+return;
+}
+
+input.disabled = true;
+
+const sendButton =
+document.querySelector(
+`button[onclick="sendReply(${index})"]`
+);
+
+if(sendButton){
+sendButton.disabled = true;
+}
+
+if(!pending){
+  pending = {
+    clientId:globalThis.crypto?.randomUUID?.() || `msg-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    text:message,
+    status:"sending",
+    created_at:new Date().toISOString()
+  };
+  pendingList.push(pending);
+  pendingMessagesByConversation.set(
+    messageConversationKey(conversation.otherUser, conversation.latest.vehicle_id),
+    pendingList
+  );
+}else{
+  pending.status = "sending";
+}
+
+const threadBody = document.querySelector(`#conversation-${index} .message-thread-shell`);
+const existingPendingNode = document.getElementById(`optimistic-message-${pending.clientId}`);
+if(existingPendingNode){
+  existingPendingNode.outerHTML = renderPendingMessage(pending);
+}else if(threadBody){
+  threadBody.insertAdjacentHTML("beforeend", renderPendingMessage(pending));
+}
+if(threadBody) threadBody.scrollTop = threadBody.scrollHeight;
+
+let result;
+try{
+result = await sendConversationMessage({
+
+receiverId:
+conversation.otherUser,
+
+vehicleId:
+conversation.latest.vehicle_id,
+
+conversationId:
+conversation.latest.conversation_id || null,
+
+message,
+
+phone:
+conversation.latest.phone || ""
+
+});
+}catch(sendError){
+  console.error("Message send failed:", sendError);
+  pending.status = "failed";
+  const failedNode = document.getElementById(`optimistic-message-${pending.clientId}`);
+  if(failedNode) failedNode.outerHTML = renderPendingMessage(pending);
+  input.disabled = false;
+  if(sendButton) sendButton.disabled = false;
+  toast("Message could not be sent. Your text is still here; please retry.");
+  return;
+}
+
+input.disabled = false;
+
+if(sendButton){
+sendButton.disabled = false;
+}
+
+if(result?.error || !result?.success){
+pending.status = "failed";
+const failedNode = document.getElementById(`optimistic-message-${pending.clientId}`);
+if(failedNode) failedNode.outerHTML = renderPendingMessage(pending);
+toast(safeSendErrorMessage(result?.error));
+
+return;
+
+}
+
+toast("Message sent successfully");
+
+pending.status = "sent";
+const confirmedMessage = result.message;
+const confirmedNode = document.getElementById(`optimistic-message-${pending.clientId}`);
+if(confirmedNode){
+  confirmedNode.id = `message-${confirmedMessage?.id || pending.clientId}`;
+  confirmedNode.dataset.messageId = confirmedMessage?.id || "";
+  const timeNode = confirmedNode.querySelector(".message-bubble-time");
+  if(timeNode) timeNode.textContent = formatSATime(confirmedMessage?.created_at || new Date().toISOString());
+  const statusNode = confirmedNode.querySelector(".message-status");
+  if(statusNode){
+    statusNode.className = `message-status ${confirmedMessage?.is_read ? "seen" : "sent"}`;
+    statusNode.textContent = confirmedMessage?.is_read ? "Seen" : "Sent";
+  }
+  confirmedNode.classList.remove("msg-optimistic-message");
+}
+const pendingIndex = pendingList.findIndex(item => item.clientId === pending.clientId);
+if(pendingIndex >= 0) pendingList.splice(pendingIndex, 1);
+if(!pendingList.length){
+  pendingMessagesByConversation.delete(messageConversationKey(conversation.otherUser, conversation.latest.vehicle_id));
+}
+conversation.messages = [...(conversation.messages || []), confirmedMessage].filter(Boolean);
+conversation.latest = confirmedMessage || conversation.latest;
+const row = document.querySelector(`[data-conversation-index="${index}"]`);
+if(row){
+  const preview = row.querySelector(".msg-row-preview");
+  const timestamp = row.querySelector(".msg-row-time");
+  if(preview) preview.textContent = confirmedMessage?.message || message;
+  if(timestamp) timestamp.textContent = formatSATime(confirmedMessage?.created_at || new Date().toISOString());
+}
+
+/* RESET */
+
+input.value = "";
+
+/* PHASE 6C — the reply sent successfully, so clear ONLY
+this conversation's draft entry (resolved from the exact
+conversation object that was sent to, before the list
+refresh below re-renders the box). Send failures above
+keep the draft. */
+await clearMessageReplyDraftForConversation(
+buildMessageReplyDraftKey(
+conversation.otherUser,
+conversation.latest?.vehicle_id
+)
+);
+
+};
+
+window.retryOptimisticMessage = function(clientId){
+  for(let index=0; index<(window.currentConversations || []).length; index++){
+    const conversation = window.currentConversations[index];
+    if(pendingMessagesFor(conversation.otherUser, conversation.latest?.vehicle_id).some(item => item.clientId === clientId)){
+      return window.sendReply(index, clientId);
+    }
+  }
+};
+
+/* =========================================
+DELETE CONVERSATION
+========================================= */
+
+window.deleteConversation =
+async function(index){
+
+const conversation =
+window.currentConversations?.[index];
+
+if(!conversation){
+return;
+}
+
+let user;
+try{
+  user = await getAuthUser();
+}catch(authError){
+  console.error("Could not verify the authenticated user before deleting conversation:", authError);
+  alert("Something went wrong");
+  return;
+}
+const userId = String(user?.id || "").trim();
+const otherUserId = String(conversation.otherUser || "").trim();
+const vehicleId = String(conversation.latest?.vehicle_id || "").trim();
+const isUuid = value =>
+/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+if(
+!isUuid(userId) ||
+!isUuid(otherUserId) ||
+!isUuid(vehicleId) ||
+userId === otherUserId
+){
+alert("Could not verify this conversation. Please refresh and try again.");
+return;
+}
+
+const confirmed =
+confirm(
+"Delete this conversation?"
+);
+
+if(!confirmed){
+return;
+}
+
+try{
+
+const { error } =
+await supabase
+.from("messages")
+.delete()
+.eq(
+"vehicle_id",
+vehicleId
+)
+.or(
+`and(sender_id.eq.${userId},receiver_id.eq.${otherUserId}),and(sender_id.eq.${otherUserId},receiver_id.eq.${userId})`
+);
+
+if(error){
+
+console.error(
+"Delete conversation failed:",
+error
+);
+
+alert(
+"Failed to delete conversation"
+);
+
+return;
+
+}
+
+/* If the deleted conversation was open,
+close it intentionally so the empty
+placeholder state is shown */
+
+if(
+activeConversation &&
+String(activeConversation.vehicleId) ===
+vehicleId
+&&
+String(activeConversation.otherUserId) ===
+otherUserId
+){
+
+activeConversation = null;
+
+}
+
+await loadMessages();
+await window.refreshDashboardUnreadMessageBadge?.(user);
+
+alert(
+"Conversation deleted"
+);
+
+}
+catch(error){
+
+console.error(error);
+
+alert(
+"Something went wrong"
+);
+
+}
+
+};
+
+/* =========================================
+CLEANUP
+========================================= */
+
+/* SPA cleanup is attached to the Messages container lifecycle above;
+   the beforeunload fallback is registered there as well. */
