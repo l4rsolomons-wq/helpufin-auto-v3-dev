@@ -65,7 +65,7 @@ Removal:
    Service Workers. Nothing else depends on it.
 ========================================================= */
 
-const CACHE_VERSION = "v7";
+const CACHE_VERSION = "v8";
 
 const STATIC_CACHE = `hufa-static-${CACHE_VERSION}`;
 const SHELL_CACHE  = `hufa-shell-${CACHE_VERSION}`;
