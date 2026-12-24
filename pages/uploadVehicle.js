@@ -1860,7 +1860,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Image Manager
@@ -1942,7 +1942,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Basic Information
@@ -2030,7 +2030,7 @@ Start typing to quickly locate a vehicle before selecting its details below.
    HUFA CATALOGUE — PHASE 2 FINAL REFINEMENT (view switcher +
    detailed table). Scoped to .hufa-cat-* / #hufaCatalog* so no
    other section of this page (or any other page) is affected.
-   Uses the existing HUFA palette only (#08111F / #F28C28).
+   Uses the existing HUFA palette only (#08111F / #E48A2F).
    ========================================================= */
 
 /* ---------- VIEW SWITCHER ---------- */
@@ -2067,7 +2067,7 @@ Start typing to quickly locate a vehicle before selecting its details below.
   box-shadow:0 6px 16px rgba(8,17,31,0.25)
 }
 .hufa-cat-switch-btn:focus-visible{
-  outline:2px solid #F28C28;
+  outline:2px solid #E48A2F;
   outline-offset:2px
 }
 
@@ -2171,7 +2171,7 @@ styled by .hufa-cat-code below). */
 }
 .hufa-cat-table .hufa-cat-code{
   font-weight:900;
-  color:#F28C28;
+  color:#E48A2F;
   letter-spacing:0.04em;
   overflow-wrap:anywhere
 }
@@ -2197,8 +2197,8 @@ styled by .hufa-cat-code below). */
   cursor:pointer;
   transition:background 0.18s ease
 }
-.hufa-cat-select-btn:hover{ background:#F28C28 }
-.hufa-cat-select-btn:focus-visible{ outline:2px solid #F28C28; outline-offset:2px }
+.hufa-cat-select-btn:hover{ background:#E48A2F }
+.hufa-cat-select-btn:focus-visible{ outline:2px solid #E48A2F; outline-offset:2px }
 .hufa-cat-card{
   display:flex;
   flex-direction:column;
@@ -2440,7 +2440,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Specifications
@@ -2585,7 +2585,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Commercial
@@ -2636,7 +2636,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Seller Information
@@ -2698,7 +2698,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Vehicle Extras
@@ -2921,7 +2921,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Protection
@@ -3000,7 +3000,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Pricing
@@ -3100,7 +3100,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Description
@@ -3161,7 +3161,7 @@ uppercase
 tracking-[0.18em]
 text-[12px]
 font-black
-text-[#F28C28]
+text-[#E48A2F]
 mb-2
 ">
 Declaration
@@ -6488,7 +6488,7 @@ return `<div data-hufa-row="${index}" class="hufa-cat-card rounded-xl border bor
 : "")
 + `<div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-100 pt-3">`
 + (code
-   ? `<p class="min-w-0 text-[10px] text-slate-400 break-words"><span class="font-black tracking-[0.1em]">HUFA Vehicle Code</span>: <span class="font-black text-xs text-[#F28C28]">${code}</span></p>`
+   ? `<p class="min-w-0 text-[10px] text-slate-400 break-words"><span class="font-black tracking-[0.1em]">HUFA Vehicle Code</span>: <span class="font-black text-xs text-[#E48A2F]">${code}</span></p>`
    : `<span></span>`)
 + `<button type="button" data-hufa-select="${index}" class="min-h-10 flex-none rounded-lg bg-[#08111F] px-5 py-2.5 text-xs font-black uppercase tracking-wider text-white">Select</button>`
 + `</div>`
@@ -8513,14 +8513,14 @@ window.openGallery = index=>{
   overlay.innerHTML = `
     <button
       id="galleryClose"
-      class="absolute top-4 right-4 px-6 py-3 rounded-none bg-white text-[#08111F] font-semibold tracking-[0.01em] border-0 border-r-[2.5px] border-b-[2.5px] border-r-[#163A70] border-b-[#163A70] shadow-none transition-all duration-200 hover:text-[#163A70] hover:border-r-[#F28C28] hover:border-b-[#F28C28]"
+      class="absolute top-4 right-4 px-6 py-3 rounded-none bg-white text-[#08111F] font-semibold tracking-[0.01em] border-0 border-r-[2.5px] border-b-[2.5px] border-r-[#163A70] border-b-[#163A70] shadow-none transition-all duration-200 hover:text-[#163A70] hover:border-r-[#E48A2F] hover:border-b-[#E48A2F]"
     >
       Close
     </button>
 
     <button
       id="galleryPrev"
-      class="absolute left-4 top-1/2 -translate-y-1/2 w-14 h-14 bg-white text-[#08111F] text-2xl font-semibold border-0 border-r-[2.5px] border-b-[2.5px] border-r-[#163A70] border-b-[#163A70] transition-all duration-200 hover:text-[#163A70] hover:border-r-[#F28C28] hover:border-b-[#F28C28]"
+      class="absolute left-4 top-1/2 -translate-y-1/2 w-14 h-14 bg-white text-[#08111F] text-2xl font-semibold border-0 border-r-[2.5px] border-b-[2.5px] border-r-[#163A70] border-b-[#163A70] transition-all duration-200 hover:text-[#163A70] hover:border-r-[#E48A2F] hover:border-b-[#E48A2F]"
     >
       ‹
     </button>
@@ -8537,7 +8537,7 @@ window.openGallery = index=>{
 
     <button
       id="galleryNext"
-      class="absolute right-4 top-1/2 -translate-y-1/2 w-14 h-14 bg-white text-[#08111F] text-2xl font-semibold border-0 border-r-[2.5px] border-b-[2.5px] border-r-[#163A70] border-b-[#163A70] transition-all duration-200 hover:text-[#163A70] hover:border-r-[#F28C28] hover:border-b-[#F28C28]"
+      class="absolute right-4 top-1/2 -translate-y-1/2 w-14 h-14 bg-white text-[#08111F] text-2xl font-semibold border-0 border-r-[2.5px] border-b-[2.5px] border-r-[#163A70] border-b-[#163A70] transition-all duration-200 hover:text-[#163A70] hover:border-r-[#E48A2F] hover:border-b-[#E48A2F]"
     >
       ›
     </button>

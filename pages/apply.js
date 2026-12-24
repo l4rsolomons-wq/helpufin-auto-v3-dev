@@ -9,7 +9,7 @@ setTimeout(loadApply);
 
 return `
 
-<div class="max-w-4xl mx-auto px-6 py-10">
+<div class="max-w-4xl mx-auto px-6 py-10 apply-page">
 
 <h1 class="text-3xl font-bold mb-6">
 

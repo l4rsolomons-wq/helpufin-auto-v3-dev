@@ -95,6 +95,22 @@ img { -webkit-user-drag: none; }
 
 ::selection { background: var(--hufa-orange); color: var(--hufa-navy-deep); }
 
+/* Skip link — visible only when focused */
+.hufa-skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 1000000;
+  padding: 12px 18px;
+  border-radius: var(--hufa-radius);
+  background: var(--hufa-navy-deep);
+  color: #fff;
+  font-weight: 800;
+  transform: translateY(-160%);
+  transition: transform var(--hufa-fast) var(--hufa-ease);
+}
+.hufa-skip-link:focus { transform: translateY(0); }
+
 button:focus-visible, a:focus-visible, [tabindex]:focus-visible, summary:focus-visible {
   outline: 2px solid var(--hufa-orange-deep) !important;
   outline-offset: 3px;
@@ -110,8 +126,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 ::-webkit-scrollbar-thumb { background: #c3d1e0; border-radius: 999px; border: 2px solid transparent; background-clip: content-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-/* Shared page-title / eyebrow rhythm for the redesigned shells */
-#app h1, #app h2 { letter-spacing: -0.022em; }
+/* Shared page-title rhythm for the redesigned shells */
 .hufa-eyebrow {
   display: inline-flex;
   align-items: center;
@@ -891,6 +906,39 @@ body.hufa-modal-open { overflow: hidden; }
 /* Route-level not-found + failed-navigation panels (router) */
 #app .min-h-\[60vh\] h1, #app .min-h-screen h1 { letter-spacing: -0.03em; }
 
+/* Route loading state (branded spinner while a page module loads) */
+.hufa-route-loading {
+  min-height: 60vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+}
+.hufa-route-loading-mark {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hufa-route-loading-logo { width: 62px; height: auto; opacity: .92; }
+.hufa-route-loading-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  border: 3px solid var(--hufa-line);
+  border-top-color: var(--hufa-orange);
+  animation: hufaSpinner .9s linear infinite;
+}
+.hufa-route-loading-text {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  color: var(--hufa-faint);
+}
+
 /* --------------------------------------------------------------------------
    14. HOME PAGE SHELL
    -------------------------------------------------------------------------- */
@@ -1331,3 +1379,28 @@ body.hufa-modal-open { overflow: hidden; }
 .hufa-skeleton-body { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
 .hufa-skeleton-specs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 4px; }
 .hufa-skeleton-cta { height: 40px; border-radius: 12px; margin-top: auto; }
+
+/* --------------------------------------------------------------------------
+   29. CREDIT + APPLY PAGE SCOPES (plain legacy inputs → system inputs)
+   -------------------------------------------------------------------------- */
+.credit-page h1, .apply-page h1 { color: var(--hufa-navy-deep); letter-spacing: -0.03em; font-weight: 800; }
+.credit-page input:not([type='checkbox']):not([type='radio']), .credit-page select,
+.apply-page input:not([type='checkbox']):not([type='radio']), .apply-page select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  background: var(--hufa-surface);
+  border: 1px solid var(--hufa-line);
+  border-radius: var(--hufa-radius);
+  color: var(--hufa-navy);
+  font-size: 14px;
+  transition: border-color var(--hufa-fast) var(--hufa-ease), box-shadow var(--hufa-med) var(--hufa-ease);
+}
+.credit-page input:focus, .credit-page select:focus,
+.apply-page input:focus, .apply-page select:focus {
+  border-color: var(--hufa-orange);
+  box-shadow: 0 0 0 3px var(--hufa-orange-ring);
+  outline: none;
+}
+.credit-page .card, .apply-page .card { border-radius: var(--hufa-radius-lg); }
+.credit-page label { color: var(--hufa-muted); font-size: 13.5px; }

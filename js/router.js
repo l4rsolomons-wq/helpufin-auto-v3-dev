@@ -1,4 +1,4 @@
-﻿/* =========================================
+/* =========================================
 LAZY PAGE LOADERS
 ========================================= */
 
@@ -421,7 +421,7 @@ vehicle.year || "",
 },
 
 "image":[
-vehicle.image || asset("/assets/HUF1.webp")
+vehicle.image || asset("/assets/hero-opt.jpg")
 ]
 
 });
@@ -462,7 +462,7 @@ data.description ||
 
 updateOG(
 "og:image",
-data.image || asset("/assets/HUF1.webp")
+data.image || asset("/assets/hero-opt.jpg")
 );
 
 updateOG(
@@ -664,31 +664,29 @@ text-center
 p-10
 ">
 
-<div>
+<div class="hufa-empty max-w-md">
+
+<div class="hufa-empty-icon" aria-hidden="true">
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/><path d="M8.5 11h5"/></svg>
+</div>
 
 <h1 class="
-text-4xl
+text-3xl
+sm:text-4xl
 font-black
-mb-4
+mb-2
 text-[#08111F]
 ">
 Page Not Found
 </h1>
 
-<p class="text-gray-500 mb-6">
-The requested page does not exist.
+<p class="hufa-empty-text mb-6">
+The requested page does not exist. It may have been moved, or the address may be incorrect.
 </p>
 
 <button
 onclick="navigate('/')"
-class="
-bg-[#005BBF]
-text-white
-px-6
-py-3
-rounded-2xl
-font-semibold
-"
+class="btn btn-gold"
 >
 Return Home
 </button>
@@ -710,10 +708,13 @@ function handleFailedNavigation(path, error){
   if(root){
     root.innerHTML = `
       <div role="alert" class="min-h-[60vh] flex items-center justify-center text-center p-10">
-        <div>
-          <h1 class="text-3xl font-black mb-4 text-[#08111F]">This page did not load</h1>
-          <p class="text-gray-500 mb-6">The requested page could not be loaded. Please try again.</p>
-          <button type="button" data-route-retry class="bg-[#005BBF] text-white px-6 py-3 rounded-2xl font-semibold">Retry</button>
+        <div class="hufa-empty max-w-md">
+          <div class="hufa-empty-icon" style="background:var(--hufa-error-tint);color:var(--hufa-error);" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4.5"/><path d="M12 17h.01"/></svg>
+          </div>
+          <h1 class="text-2xl sm:text-3xl font-black mb-2 text-[#08111F]">This page did not load</h1>
+          <p class="hufa-empty-text mb-6">The requested page could not be loaded. Please try again.</p>
+          <button type="button" data-route-retry class="btn btn-dark">Retry</button>
         </div>
       </div>
     `;
@@ -1047,25 +1048,19 @@ route("/login")
 
     root.innerHTML = `
       <div class="min-h-screen flex items-center justify-center text-center p-10">
-        <div>
-          <h1 class="text-4xl font-black mb-4 text-[#08111F]">
+        <div class="hufa-empty max-w-md">
+          <div class="hufa-empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><path d="M12 14.5v2.5"/></svg>
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-black mb-2 text-[#08111F]">
             Login Required
           </h1>
-
-          <p class="text-gray-500 mb-6">
+          <p class="hufa-empty-text mb-6">
             Please login to access this page.
           </p>
-
           <button
             onclick="navigate('/login')"
-            class="
-            bg-[#005BBF]
-            text-white
-            px-6
-            py-3
-            rounded-2xl
-            font-semibold
-            "
+            class="btn btn-gold"
           >
             Go To Login
           </button>
@@ -1138,25 +1133,19 @@ route("/")
 
   root.innerHTML = `
       <div class="min-h-screen flex items-center justify-center text-center p-10">
-        <div>
-          <h1 class="text-4xl font-black mb-4 text-[#08111F]">
+        <div class="hufa-empty max-w-md">
+          <div class="hufa-empty-icon" style="background:var(--hufa-error-tint);color:var(--hufa-error);" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v5c0 4.5 3.2 8.6 8 10 4.8-1.4 8-5.5 8-10V6l-8-3Z"/><path d="M12 9v4.5"/><path d="M12 16.8h.01"/></svg>
+          </div>
+          <h1 class="text-3xl sm:text-4xl font-black mb-2 text-[#08111F]">
             Access Denied
           </h1>
-
-          <p class="text-gray-500 mb-6">
+          <p class="hufa-empty-text mb-6">
             Administrator access required.
           </p>
-
           <button
             onclick="navigate('/')"
-            class="
-            bg-[#005BBF]
-            text-white
-            px-6
-            py-3
-            rounded-2xl
-            font-semibold
-            "
+            class="btn btn-dark"
           >
             Return Home
           </button>
@@ -1213,21 +1202,14 @@ if(!root.innerHTML.trim()){
 
 root.innerHTML = `
 
-<div class="
-min-h-[60vh]
-flex
-items-center
-justify-center
-">
+<div class="hufa-route-loading" role="status" aria-live="polite" aria-label="Loading page">
 
-<div class="
-animate-pulse
-text-sm
-tracking-wide
-text-gray-400
-">
-Loading...
+<div class="hufa-route-loading-mark" aria-hidden="true">
+<img src="${asset("/assets/logo.png")}" alt="" class="hufa-route-loading-logo">
+<span class="hufa-route-loading-ring"></span>
 </div>
+
+<p class="hufa-route-loading-text">Loading Helpufin Auto…</p>
 
 </div>
 
@@ -1402,7 +1384,7 @@ title,
 description,
 image:
 vehicleData.image ||
-asset("/assets/HUF1.webp")
+asset("/assets/hero-opt.jpg")
 
 });
 
