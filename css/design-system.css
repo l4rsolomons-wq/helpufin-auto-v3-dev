@@ -1602,7 +1602,7 @@ body {
   background: linear-gradient(180deg, rgba(238, 242, 248, 0) 58%, rgba(238, 242, 248, .55) 86%, #eef2f8 100%) !important;
 }
 .home-hero-grid { min-height: 400px; }
-.home-hero-left h1 {
+#app .home-hero-left h1 {
   color: #ffffff !important;
   text-shadow: 0 2px 24px rgba(8, 17, 31, .45);
   font-size: clamp(2.5rem, 3.4vw, 3.8rem);
@@ -1796,7 +1796,7 @@ body {
 
 /* ---- 40.10 PAGE-SHELL UNIFICATION ---------------------------------------- */
 /* Every interior page heading shares the V2 display treatment. */
-#app h1:not(.home-hero-left h1) {
+#app h1 {
   font-weight: 800 !important;
   letter-spacing: -0.032em !important;
   color: var(--hufa-navy) !important;
@@ -1818,3 +1818,463 @@ body {
 
 /* Section rhythm on interior pages */
 .browse-bg > .max-w-\[1240px\] { padding-top: 14px; }
+
+/* ==========================================================================
+   50. V3 — "EDITORIAL SHOWROOM" SYSTEM
+   Radical composition pass: full-bleed section bands with angled
+   transitions, ghost section numerals, radius walk-back (cards are NOT
+   pills — pills are reserved for CTAs/chips), navy mastheads on interior
+   pages, split-screen auth, sticky vehicle-details rail, professional
+   dashboard chrome. All selectors are presentation-only; every ID,
+   handler and data attribute from the app layer is untouched.
+   ========================================================================== */
+
+:root {
+  /* V3 radius scale: panels/cards are crisp, not bubbly */
+  --hufa-r-card: 14px;
+  --hufa-r-panel: 16px;
+  --hufa-r-input: 10px;
+  --hufa-band-navy: linear-gradient(115deg, #08111f 0%, #0a192f 58%, #16283f 100%);
+  --hufa-band-blue: #e9f1f9;
+}
+
+/* ---- 50.1 GLOBAL REFINEMENTS -------------------------------------------- */
+::selection { background: var(--hufa-navy); color: #fff; }
+#app {
+  scrollbar-color: var(--hufa-navy) #e2e8f1;
+  scrollbar-width: thin;
+}
+#app ::-webkit-scrollbar { width: 8px; height: 8px; }
+#app ::-webkit-scrollbar-thumb { background: var(--hufa-navy-mid); border-radius: 4px; }
+#app ::-webkit-scrollbar-track { background: #e6ecf4; }
+
+/* walk back excessive rounding from V2 on panels (CTAs stay pills) */
+.filter-panel, .saved-filter-panel, .home-mobile-filter-panel { border-radius: var(--hufa-r-card) !important; }
+.browse-results-toolbar { border-radius: var(--hufa-r-card) !important; }
+.modal-box { border-radius: var(--hufa-r-panel) !important; }
+.auth-card { border-radius: var(--hufa-r-panel) !important; }
+.toast { border-radius: 12px !important; }
+.vehicle-card { border-radius: var(--hufa-r-card) !important; }
+.vehicle-card-list { border-radius: var(--hufa-r-card) !important; }
+
+/* inputs: crisp 10px, 1.5px borders, navy focus */
+#app input:not([type="checkbox"]):not([type="radio"]),
+#app select, #app textarea {
+  border-radius: var(--hufa-r-input) !important;
+  transition: border-color var(--hufa-fast) var(--hufa-ease), box-shadow var(--hufa-fast) var(--hufa-ease);
+}
+#app input:focus-visible, #app select:focus-visible, #app textarea:focus-visible {
+  border-color: var(--hufa-navy) !important;
+  box-shadow: 0 0 0 3px rgba(10, 25, 47, .12) !important;
+}
+
+/* secondary / outline buttons: squared-off navy outline */
+#app .btn-clean {
+  border-radius: var(--hufa-r-input) !important;
+  border: 1.5px solid var(--hufa-line-strong);
+  font-weight: 700;
+}
+
+/* ---- 50.2 HOME — FULL-BLEED EDITORIAL BANDS ------------------------------
+   Section containers are centered (max-w-1280); a 100vw pseudo panel
+   paints the band behind them. body{overflow-x:clip} makes this safe. */
+.home-browse-section, .home-featured-section, .home-recommended-section {
+  position: relative;
+  z-index: 0;
+  padding-top: 44px !important;
+  padding-bottom: 52px !important;
+}
+.home-browse-section::before,
+.home-featured-section::before,
+.home-recommended-section::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+}
+/* band 1 — brands on pale blue */
+.home-browse-section::before {
+  background: linear-gradient(180deg, #f3f7fc 0%, var(--hufa-band-blue) 100%);
+  clip-path: polygon(0 36px, 100% 0, 100% 100%, 0 100%);
+  padding-top: 36px;
+}
+/* band 2 — FEATURED on deep navy: the showcase moment */
+.home-featured-section::before {
+  background: var(--hufa-band-navy);
+  clip-path: polygon(0 0, 100% 26px, 100% 100%, 0 calc(100% - 26px));
+  margin-top: -26px;
+  padding-top: 26px;
+}
+.home-featured-section { padding-top: 60px !important; }
+/* band 3 — recommended on white */
+.home-recommended-section::before {
+  background: #ffffff;
+  clip-path: polygon(0 26px, 100% 0, 100% calc(100% - 26px), 0 100%);
+  margin-top: -26px;
+  padding-top: 26px;
+}
+.home-recommended-section { padding-top: 60px !important; }
+
+/* featured band: white type, orange kicker */
+.home-featured-section .home-sec-title { color: #fff !important; }
+.home-featured-section .home-sec-eyebrow { color: var(--hufa-orange) !important; }
+.home-featured-section .home-sec-sub { color: #a9b8cd !important; }
+.home-featured-section .home-sec-head a,
+.home-featured-section a[class*="text-"] { color: #d7e2ef !important; }
+/* featured band frames its cards */
+.home-featured-section .vehicle-card { box-shadow: 0 18px 44px rgba(0, 0, 0, .35); }
+
+/* ghost section numerals — oversized outlined indices */
+.home-browse-section .home-sec-head,
+.home-featured-section .home-sec-head,
+.home-recommended-section .home-sec-head { position: relative; }
+.home-browse-section .home-sec-head::after,
+.home-featured-section .home-sec-head::after,
+.home-recommended-section .home-sec-head::after {
+  position: absolute;
+  right: 0;
+  top: -30px;
+  font-size: 84px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -.04em;
+  pointer-events: none;
+  opacity: .16;
+}
+.home-browse-section .home-sec-head::after { content: "01"; color: var(--hufa-navy); }
+.home-featured-section .home-sec-head::after { content: "02"; color: #fff; opacity: .22; }
+.home-recommended-section .home-sec-head::after { content: "03"; color: var(--hufa-navy); }
+
+/* ---- 50.3 HOME HERO — FULL-HEIGHT STATEMENT ------------------------------ */
+.home-hero-grid { min-height: 520px; }
+.home-hero-left h1 {
+  font-size: clamp(2.6rem, 3.6vw, 3.9rem) !important;
+  line-height: 1.02 !important;
+  letter-spacing: -0.046em !important;
+}
+@media (min-width: 1025px) {
+  .home-hero-left {
+    background: linear-gradient(90deg, rgba(8, 17, 31, .66) 0%, rgba(8, 17, 31, .42) 55%, rgba(8, 17, 31, 0) 100%) !important;
+    border-radius: 18px !important;
+    padding: 26px 40px 26px 14px !important;
+    max-width: 560px !important;
+  }
+}
+/* search deck: crisp 16px, navy top rule, deeper overlap */
+.home-search-wrap {
+  transform: translateY(-58px) !important;
+  margin-bottom: -34px !important;
+}
+.home-search-wrap > .bg-white {
+  border-radius: var(--hufa-r-panel) !important;
+  border-top: 3px solid var(--hufa-navy) !important;
+  box-shadow: 0 30px 70px rgba(8, 17, 31, .30) !important;
+}
+.home-quick-actions { border-radius: 0 0 14px 14px; }
+
+/* trust strip → navy band (full bleed) */
+.home-trust-section, .home-trust-wrap {
+  position: relative;
+  z-index: 0;
+}
+.home-trust-section::before, .home-trust-wrap::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  background: var(--hufa-band-navy);
+}
+.home-trust-inner {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+.home-trust-inner *, .home-trust-section *, .home-trust-wrap * { color: #dbe4ee; }
+.home-trust-inner .text-\[\#08111F\], .home-trust-inner strong, .home-trust-inner .font-bold, .home-trust-inner .font-semibold { color: #fff !important; }
+
+/* ---- 50.4 INTERIOR NAVY MASTHEADS ----------------------------------------
+   Editorial page header: full-bleed navy band behind the page title. */
+.browse-heading, .saved-page-heading, .compare-page-heading {
+  position: relative;
+  z-index: 0;
+  padding: 26px 26px 24px !important;
+  margin: 0 0 18px !important;
+  border-radius: 0 0 var(--hufa-r-panel) var(--hufa-r-panel);
+  background: var(--hufa-band-navy);
+}
+.browse-heading::before, .saved-page-heading::before, .compare-page-heading::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  height: 100%;
+  top: 0;
+  z-index: -1;
+  background: inherit;
+  border-radius: 0;
+}
+.browse-heading::after, .saved-page-heading::after, .compare-page-heading::after {
+  content: "";
+  position: absolute;
+  left: 26px;
+  bottom: 16px;
+  width: 46px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--hufa-orange);
+}
+#app .browse-title, #app .saved-page-title, #app .compare-page-title {
+  color: #fff !important;
+  font-size: clamp(1.9rem, 3.2vw, 2.6rem) !important;
+}
+.browse-subtitle, .saved-page-heading p, .compare-page-description { color: #b7c6db !important; }
+.browse-bg > .max-w-\[1240px\] { padding-top: 0; }
+
+/* contact: navy info rail, white text */
+.contact-shell { position: relative; z-index: 0; }
+@media (min-width: 1024px) {
+  .contact-shell > .contact-info-panel:first-child,
+  .contact-shell [class*="contact-info"] { color-scheme: light; }
+}
+
+/* ---- 50.5 VEHICLE DETAILS — STICKY PRICE RAIL ----------------------------- */
+@media (min-width: 1024px) {
+  .vehicle-detail-hero { align-items: stretch; }
+  .vehicle-detail-price-actions {
+    position: sticky;
+    top: 96px;
+    align-self: start;
+    background: var(--hufa-surface);
+    border: 1px solid var(--hufa-line);
+    border-radius: var(--hufa-r-panel);
+    box-shadow: var(--hufa-shadow-2);
+    padding: 20px !important;
+    min-width: 320px;
+  }
+}
+.vehicle-detail-title { font-size: clamp(1.9rem, 3.6vw, 3.1rem) !important; }
+
+/* ---- 50.7 AUTH SPLIT — navy brand panel + shifted content ----------------- */
+@media (min-width: 1024px) {
+  .auth-page, .signup-page {
+    position: relative;
+    padding-left: 32vw !important;
+  }
+  .auth-page > *, .signup-page > * { position: relative; z-index: 1; }
+  .auth-page::before, .signup-page::before {
+    content: "";
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: 32vw;
+    z-index: 0;
+    opacity: 1 !important;
+    pointer-events: none;
+    background-color: #0a192f;
+    background-image:
+      radial-gradient(680px 420px at 18% 82%, rgba(228, 138, 47, .20), transparent 62%),
+      linear-gradient(158deg, #08111f 0%, #0a192f 46%, #1b365d 100%);
+    animation: none;
+  }
+  .auth-page::after, .signup-page::after {
+    content: "Helpufin Auto";
+    position: fixed;
+    left: 44px;
+    bottom: 44px;
+    z-index: 1;
+    color: #fff;
+    font-weight: 800;
+    font-size: 22px;
+    letter-spacing: -.02em;
+    padding-bottom: 14px;
+  }
+  .auth-page::after, .signup-page::after {
+    border-bottom: 3px solid var(--hufa-orange);
+  }
+  .auth-page .auth-card, .signup-page .signup-card {
+    box-shadow: 0 24px 64px rgba(8, 17, 31, .22) !important;
+    border-radius: var(--hufa-r-panel) !important;
+  }
+  .auth-page .auth-card { border-top: 4px solid var(--hufa-orange); }
+}
+
+/* ---- 50.8 SELL — ASYMMETRIC SHOWCASE -------------------------------------- */
+.sell-hero {
+  position: relative;
+  z-index: 0;
+  padding-top: 34px !important;
+  padding-bottom: 34px !important;
+}
+.sell-hero::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  top: 0;
+  bottom: 0;
+  z-index: -1;
+  background: var(--hufa-band-navy);
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%);
+}
+#app .sell-hero-title { color: #fff !important; font-size: clamp(2.2rem, 4vw, 3.2rem) !important; }
+.sell-hero-eyebrow, .sell-hero .text-\[\#E48A2F\] { color: var(--hufa-orange) !important; }
+.sell-hero-sub { color: #fff !important; }
+.sell-hero-desc { color: #b7c6db !important; }
+/* two paths: private card goes navy (inverted), dealer card stays white */
+.sell-card--private {
+  background: var(--hufa-band-navy) !important;
+  border-color: rgba(255, 255, 255, .14) !important;
+  color: #dbe4ee;
+  border-radius: var(--hufa-r-card) !important;
+}
+.sell-card--private h2, .sell-card--private h3, .sell-card--private .font-bold, .sell-card--private .font-semibold { color: #fff !important; }
+.sell-card--private .text-slate-500, .sell-card--private .text-slate-600 { color: #a9b8cd !important; }
+.sell-card--private svg { color: var(--hufa-orange); }
+.sell-card--dealer { border-radius: var(--hufa-r-card) !important; }
+
+/* ---- 50.9 DASHBOARD / CRM — PROFESSIONAL APP CHROME ------------------------ */
+/* dark navy sidebar rail */
+.sidebar-nav {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, .1) !important;
+  color: #c6d3e4;
+}
+.sidebar-nav .nav-item {
+  color: #c6d3e4;
+  border-radius: 10px;
+}
+.sidebar-nav .nav-item:hover { background: rgba(255, 255, 255, .07); color: #fff; }
+.sidebar-nav .nav-item.active {
+  background: rgba(228, 138, 47, .16);
+  color: #fff;
+  box-shadow: inset 3px 0 0 var(--hufa-orange);
+}
+.sidebar-nav .nav-item.active svg, .sidebar-nav .nav-item.active { color: #fff; }
+/* KPI cards with orange top rule */
+.dashboard-kpi-card {
+  border-radius: var(--hufa-r-card) !important;
+  border-top: 3px solid var(--hufa-orange) !important;
+  box-shadow: var(--hufa-shadow-1);
+}
+/* data tables */
+#app table { border-collapse: separate; border-spacing: 0; }
+#app thead th {
+  background: var(--hufa-blue-tint) !important;
+  color: var(--hufa-navy) !important;
+  font-size: 10.5px !important;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  font-weight: 800 !important;
+}
+#app tbody tr { transition: background var(--hufa-fast) var(--hufa-ease); }
+#app tbody tr:hover { background: #f4f8fc; }
+.crm-lead-card { border-radius: var(--hufa-r-card) !important; }
+.crm-filter-count { border-radius: 999px; }
+
+/* ---- 50.10 FINANCE — CREDIT/APPLY MASTHEADS -------------------------------- */
+#app .credit-page h1, #app .apply-page h1 { color: #fff !important; }
+.credit-page, .apply-page { position: relative; z-index: 0; }
+.credit-page > div:first-child, .apply-page > div:first-child {
+  position: relative;
+  z-index: 0;
+  padding: 26px 24px !important;
+  border-radius: 0 0 var(--hufa-r-panel) var(--hufa-r-panel);
+  background: var(--hufa-band-navy);
+}
+.credit-page > div:first-child::before, .apply-page > div:first-child::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 100vw;
+  height: 100%;
+  top: 0;
+  z-index: -1;
+  background: inherit;
+}
+#app .credit-page > div:first-child h1, #app .apply-page > div:first-child h1 { color: #fff !important; }
+.credit-page > div:first-child p, .apply-page > div:first-child p { color: #b7c6db !important; }
+
+/* ---- 50.11 HELPufin WIZARD — navy stage ------------------------------------ */
+#helpufind-wizard .hero-wizard-card, .helpufin-hero-card {
+  box-shadow: 0 30px 80px rgba(8, 17, 31, .35) !important;
+}
+@media (min-width: 1024px) {
+  #helpufind-wizard, .helpufin-wizard-shell { position: relative; z-index: 0; }
+}
+
+/* ---- 50.12 DEALERSHIP DIRECTORY + DETAIL ------------------------------------ */
+.dealerships-page, .dealership-page { position: relative; z-index: 0; }
+.dstore-hero {
+  background: var(--hufa-band-navy) !important;
+  border-radius: var(--hufa-r-panel) !important;
+  color: #fff;
+}
+#app .dstore-hero h1, #app .dstore-hero .font-bold, #app .dstore-hero .font-extrabold { color: #fff !important; }
+.dstore-hero .text-slate-500, .dstore-hero .text-slate-600 { color: #a9b8cd !important; }
+
+/* ---- 50.13 SECTION REVEAL MOTION (V3) -------------------------------------- */
+@keyframes hufaBandIn {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.home-browse-section, .home-featured-section, .home-recommended-section,
+.browse-heading, .saved-page-heading, .compare-page-heading {
+  animation: hufaBandIn .5s cubic-bezier(.22,.75,.28,1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-browse-section, .home-featured-section, .home-recommended-section,
+  .browse-heading, .saved-page-heading, .compare-page-heading {
+    animation: none;
+  }
+}
+
+/* ---- 50.14 V3 RESPONSIVE GUARDS --------------------------------------------- */
+@media (max-width: 1023px) {
+  .home-hero-grid { min-height: 420px; }
+  .home-search-wrap { transform: translateY(-34px) !important; margin-bottom: -22px !important; }
+  .browse-heading, .saved-page-heading, .compare-page-heading { border-radius: 0; }
+}
+@media (max-width: 640px) {
+  .home-hero-grid { min-height: 380px; }
+  .home-browse-section .home-sec-head::after,
+  .home-featured-section .home-sec-head::after,
+  .home-recommended-section .home-sec-head::after {
+    font-size: 56px;
+    top: -18px;
+  }
+  .browse-heading, .saved-page-heading, .compare-page-heading { padding: 20px 16px 18px !important; }
+  .browse-heading::after, .saved-page-heading::after, .compare-page-heading::after { left: 16px; }
+}
+
+/* ---- 50.15 CONTRAST TOUCH-UPS (V3 findings) -------------------------------- */
+/* contact "Tap to call/email" helper text on white cards */
+.contact-shell .contact-info-v i, .contact-shell span > i {
+  color: var(--hufa-muted-soft) !important;
+  font-style: normal;
+}
+.contact-info-row > span:nth-child(2) .contact-info-t,
+.contact-info-v i { color: var(--hufa-muted-soft) !important; }
+/* signup "optional" label hints + orange outline chips */
+.signup-page label .text-\[\#94A3B8\],
+.signup-page .text-\[\#94A3B8\].tracking-normal { color: var(--hufa-muted-soft) !important; }
+.signup-page .text-\[\#B4661A\],
+.signup-page [class*="text-[#B4661A]"] {
+  color: #8f4413 !important;
+  background: #fdf3e7;
+  border-color: rgba(169, 81, 18, .35);
+}
+/* signup remaining hints: grey explanatory text + white-on-orange micro chips */
+.signup-page .text-\[\#94A3B8\] { color: var(--hufa-muted-soft) !important; }
+.signup-page .signup-terms { color: var(--hufa-muted) !important; }
+.signup-page .gap-1\.5 { color: var(--hufa-navy-deep) !important; }
