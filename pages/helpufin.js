@@ -34,10 +34,10 @@ return `
 
     </span>
 
-    <h3 class="mt-3 text-2xl sm:text-3xl lg:text-[34px] font-black leading-tight tracking-tight text-[#08111F]">
+    <h1 class="mt-3 text-2xl sm:text-3xl lg:text-[34px] font-black leading-tight tracking-tight text-[#08111F]">
 
         Let's find your perfect vehicle.
-    </h3>
+    </h1>
 
     <p class="mt-3 mx-auto max-w-xl text-sm sm:text-[15px] leading-6 text-slate-600">
 
@@ -102,7 +102,7 @@ return `
     </p>
 
     <!-- Mobile-only journey rail (desktop uses the right-hand sidebar) -->
-    <div class="mt-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 text-left lg:hidden">
+    <div class="helpufind-mobile-journey mt-6 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 text-left lg:hidden">
 
         <div class="text-xs font-semibold uppercase tracking-[0.18em] text-[#E48A2F]">
 

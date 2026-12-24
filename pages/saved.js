@@ -79,6 +79,8 @@ setTimeout(() => {
       render(filterAndSort());
     }
   });
+  populateSortDropdown();
+  initSavedFilterControls();
   loadSaved();
 }, 0);
 
@@ -159,7 +161,7 @@ overflow-x-hidden
     </section>
     <div class="saved-results-toolbar">
       <div class="saved-filterbar">
-        <button id="savedFilterButton" type="button" class="saved-filter-trigger" aria-expanded="false" aria-controls="savedFilterPanel">
+        <button id="savedFilterButton" type="button" class="saved-filter-trigger" aria-expanded="false" aria-haspopup="dialog" aria-controls="savedFilterPanel">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
           <span>Filters</span><span id="savedActiveFilterCount" class="saved-filter-count hidden">0</span>
           <svg class="saved-filter-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>
@@ -381,9 +383,10 @@ allSavedVehicles = ids.map((id, index)=>{
   };
 }).filter(Boolean);
 
-    /* Initialize search + sort controls once vehicles are loaded */
-    populateSortDropdown();
-    initSavedFilterControls();
+    /* Refresh the available filters once vehicles are loaded. Controls were
+       already bound on mount so empty states and slow requests stay usable. */
+    populateSavedFilterOptions();
+    updateSavedFilterControls();
 
     /* Initialize suggestions after vehicle data is available */
     initSavedSearchSuggestions();
@@ -838,6 +841,23 @@ function bindSavedFilterPanelActions(){
     if(!element || element.dataset.savedFilterBound === "true") continue;
     element.dataset.savedFilterBound = "true";
     element.addEventListener(eventName, ()=>closeSavedFilters(false));
+  }
+  const panel = document.getElementById("savedFilterPanel");
+  if(panel && panel.dataset.savedFilterKeysBound !== "true"){
+    panel.dataset.savedFilterKeysBound = "true";
+    panel.addEventListener("keydown", (event)=>{
+      if(event.key !== "Tab" || !window.matchMedia("(max-width: 767px)").matches || panel.classList.contains("hidden")) return;
+      const controls = Array.from(panel.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),a[href]'))
+        .filter(el=>el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+      if(!controls.length) return;
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if(event.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))){
+        event.preventDefault(); last.focus();
+      }else if(!event.shiftKey && (document.activeElement === last || !panel.contains(document.activeElement))){
+        event.preventDefault(); first.focus();
+      }
+    });
   }
   const chips = document.getElementById("savedActiveChips");
   if(chips && chips.dataset.savedFilterBound !== "true"){

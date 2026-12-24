@@ -559,7 +559,7 @@ console.log("View tracking failed", err);
 
 function renderError(){
 document.getElementById("vehicleBox").innerHTML =
-"Vehicle not found";
+'<h1 class="text-xl font-bold text-[#081120]">Vehicle not found</h1>';
 }
 
 /* =========================================

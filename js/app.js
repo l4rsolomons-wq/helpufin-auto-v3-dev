@@ -14,6 +14,7 @@ import {
   clearAuthCache
 } from "./api.js";
 import { AIAdvisor } from "../components/aiAdvisor.js";
+import { initPresentation } from "./presentation.js";
 
 const nav =
 document.getElementById(
@@ -51,6 +52,7 @@ function initLayout(){
 }
 
 initLayout();
+initPresentation();
 
 async function handleAuthRedirect(){
 

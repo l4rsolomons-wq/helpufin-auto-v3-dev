@@ -184,9 +184,9 @@ function renderError(msg) {
       <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-orange-50 text-[#E48A2F] mb-4">
         <svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
       </div>
-      <p class="text-lg font-bold text-[#081120]">${esc(msg)}</p>
+      <h1 class="text-lg font-bold text-[#081120]">${esc(msg)}</h1>
       <p class="mt-1 text-sm text-slate-500">The requested profile could not be found.</p>
-      <button type="button" onclick="browseAllVehicles()" class="mt-5 inline-flex h-11 items-center justify-center rounded-[12px] bg-[#E48A2F] px-6 text-sm font-bold text-white transition hover:bg-[#E48A2F]/90">Browse All Vehicles</button>
+      <button type="button" onclick="browseAllVehicles()" class="mt-5 inline-flex h-11 items-center justify-center rounded-[12px] bg-[#E48A2F] px-6 text-sm font-bold text-[#08111F] transition hover:bg-[#E48A2F]/90">Browse All Vehicles</button>
     </div>
   </div>`;
 }

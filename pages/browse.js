@@ -2470,6 +2470,9 @@ transition-all
 duration-300
 "
 id="featuredCard"
+role="button"
+tabindex="0"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 >
 
 <div class="flex items-center justify-between">
@@ -2541,6 +2544,9 @@ transition-all
 duration-300
 "
 id="newCard"
+role="button"
+tabindex="0"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 >
 
 <div class="flex items-center justify-between">
@@ -2617,6 +2623,9 @@ transition-all
 duration-300
 "
 id="preOwnedCard"
+role="button"
+tabindex="0"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 >
 
 <div class="flex items-center justify-between">
@@ -2708,6 +2717,7 @@ items-start
   <!-- FILTER PANEL -->
 <div
 id="filterDrawer"
+aria-label="Vehicle filters"
 class="
 filter-panel
 space-y-4
@@ -2858,7 +2868,7 @@ mb-3
 <label class="block text-[10px] font-medium uppercase tracking-[0.15em] text-slate-500 mb-1.5 font-semibold">
 Vehicle Type
 </label>
-<select id="vehicleType" class="premium-select premium-select-sm w-full">
+<select id="vehicleType" aria-label="Vehicle type" class="premium-select premium-select-sm w-full">
 <option value="">All Vehicle Types</option>
 </select>
 </div>
@@ -2881,8 +2891,8 @@ Price
   <div class="premium-slider-shell">
     <div class="slider-track-base"></div>
     <div class="slider-track-fill" id="sliderFill"></div>
-    <input type="range" id="minRange" min="0" max="2000000" step="10000" class="premium-range">
-    <input type="range" id="maxRange" min="0" max="2000000" step="10000" class="premium-range">
+    <input type="range" id="minRange" min="0" max="2000000" step="10000" class="premium-range" aria-label="Minimum price">
+    <input type="range" id="maxRange" min="0" max="2000000" step="10000" class="premium-range" aria-label="Maximum price">
   </div>
   <div class="flex items-center justify-between mt-1.5">
     <span id="minLabel" class="text-[11px] font-medium text-slate-500">R 0</span>
@@ -2908,7 +2918,7 @@ Make
 <label class="block text-[11px] font-medium uppercase tracking-[0.15em] text-slate-500 mb-2 font-semibold">
 Model
 </label>
-<select id="model" class="premium-select w-full">
+<select id="model" aria-label="Model" class="premium-select w-full">
 <option value="">All Models</option>
 </select>
 </div>
@@ -3006,11 +3016,11 @@ ${type}
 Year
 </label>
 <div class="grid grid-cols-2 gap-2">
-<select id="yearFrom" class="premium-select w-full">
+<select id="yearFrom" aria-label="Year from" class="premium-select w-full">
 <option value="">From</option>
 ${Array.from({length:26},(_,i)=>2025-i).map(year=>`<option value="${year}">${year}</option>`).join("")}
 </select>
-<select id="yearTo" class="premium-select w-full">
+<select id="yearTo" aria-label="Year to" class="premium-select w-full">
 <option value="">To</option>
 ${Array.from({length:26},(_,i)=>2025-i).map(year=>`<option value="${year}">${year}</option>`).join("")}
 </select>
@@ -3023,7 +3033,7 @@ ${Array.from({length:26},(_,i)=>2025-i).map(year=>`<option value="${year}">${yea
 <label class="block text-[11px] font-medium uppercase tracking-[0.15em] text-slate-500 mb-2 font-semibold">
 Fuel
 </label>
-<select id="fuel" class="premium-select premium-select-sm w-full">
+<select id="fuel" aria-label="Fuel" class="premium-select premium-select-sm w-full">
 <option value="">Fuel</option>
 <option>Petrol</option>
 <option>Diesel</option>
@@ -3038,7 +3048,7 @@ Fuel
 <label class="block text-[11px] font-medium uppercase tracking-[0.15em] text-slate-500 mb-2 font-semibold">
 Transmission
 </label>
-<select id="trans" class="premium-select premium-select-sm w-full">
+<select id="trans" aria-label="Transmission" class="premium-select premium-select-sm w-full">
 <option value="">Transmission</option>
 <option value="Automatic">Automatic</option>
 <option value="Manual">Manual</option>
@@ -4188,6 +4198,8 @@ active:scale-95
 browse-toolbar-filter-btn
 "
 aria-label="Open filters"
+aria-expanded="false"
+aria-controls="filterDrawer"
 title="Filters"
 >
 <svg
@@ -6515,125 +6527,84 @@ renderActiveFilterChips();
 }
 /* ========================== */
 function initMobileFilters(){
+  const drawer = document.getElementById("filterDrawer");
+  const overlay = document.getElementById("filterOverlay");
+  if(!drawer || !overlay) return;
 
-const drawer =
-document.getElementById(
-"filterDrawer"
-);
+  const filterLabels = {mileage:"Mileage",batteryCapacity:"Battery capacity",batteryRange:"Battery range",chargingTime:"Charging time",drive:"Drive",motorcycleType:"Motorcycle type",engineCapacity:"Engine capacity",cabConfiguration:"Cab configuration",colours:"Colour",commercialCategory:"Commercial category",payloadMin:"Minimum payload",towingMin:"Minimum towing capacity",province:"Province",city:"City"};
+  Object.entries(filterLabels).forEach(([id,label])=>document.getElementById(id)?.setAttribute("aria-label",label));
 
-const overlay =
-document.getElementById(
-"filterOverlay"
-);
+  const toolbarBtn = document.getElementById("mobileToolbarFilterBtn");
+  const closeBtn = document.getElementById("mobileFilterClose");
+  const mobile = ()=>window.innerWidth < 1024;
+  const isOpen = ()=>!drawer.classList.contains("translate-x-[-105%]");
+  const focusable = ()=>Array.from(drawer.querySelectorAll('button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),a[href]'))
+    .filter(el=>el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
 
-if(!drawer || !overlay){
-return;
-}
+  const close = (restoreFocus = true)=>{
+    const wasOpen = isOpen();
+    drawer.classList.add("translate-x-[-105%]");
+    overlay.classList.add("hidden");
+    if(mobile()){
+      drawer.setAttribute("role", "dialog");
+      drawer.setAttribute("aria-hidden", "true");
+      drawer.removeAttribute("aria-modal");
+      drawer.inert = true;
+      toolbarBtn?.setAttribute("aria-expanded", "false");
+    }else{
+      drawer.removeAttribute("role");
+      drawer.removeAttribute("aria-hidden");
+      drawer.removeAttribute("aria-modal");
+      drawer.inert = false;
+    }
+    document.body.classList.remove("mobile-menu-open");
+    if(wasOpen && restoreFocus && mobile()) toolbarBtn?.focus({preventScroll:true});
+  };
 
-const close = ()=>{
+  const open = ()=>{
+    if(!mobile()) return;
+    drawer.classList.remove("translate-x-[-105%]");
+    overlay.classList.remove("hidden");
+    drawer.setAttribute("role", "dialog");
+    drawer.setAttribute("aria-modal", "true");
+    drawer.setAttribute("aria-hidden", "false");
+    drawer.inert = false;
+    toolbarBtn?.setAttribute("aria-expanded", "true");
+    document.body.classList.add("mobile-menu-open");
+    requestAnimationFrame(()=>closeBtn?.focus({preventScroll:true}));
+  };
 
-drawer.classList.add(
-"translate-x-[-105%]"
-);
+  if(toolbarBtn) toolbarBtn.onclick = open;
+  overlay.onclick = ()=>close();
+  if(closeBtn) closeBtn.onclick = ()=>close();
+  document.getElementById("applyFilters")?.addEventListener("click", ()=>{ if(mobile()) close(); });
+  document.getElementById("clearFilters")?.addEventListener("click", ()=>{ if(mobile()) close(); });
 
-overlay.classList.add(
-"hidden"
-);
+  drawer.addEventListener("keydown", (event)=>{
+    if(!mobile() || !isOpen()) return;
+    if(event.key === "Escape"){
+      event.preventDefault();
+      close();
+      return;
+    }
+    if(event.key !== "Tab") return;
+    const controls = focusable();
+    if(!controls.length) return;
+    const first = controls[0];
+    const last = controls[controls.length - 1];
+    if(event.shiftKey && (document.activeElement === first || !drawer.contains(document.activeElement))){
+      event.preventDefault(); last.focus();
+    }else if(!event.shiftKey && (document.activeElement === last || !drawer.contains(document.activeElement))){
+      event.preventDefault(); first.focus();
+    }
+  });
 
-document.body.classList.remove(
-"mobile-menu-open"
-);
-
-};
-
-const open = ()=>{
-
-drawer.classList.remove(
-"translate-x-[-105%]"
-);
-
-overlay.classList.remove(
-"hidden"
-);
-
-document.body.classList.add(
-"mobile-menu-open"
-);
-
-};
-
-const toolbarBtn =
-document.getElementById(
-"mobileToolbarFilterBtn"
-);
-
-if(toolbarBtn){
-toolbarBtn.onclick = open;
-}
-
-overlay.onclick = close;
-
-const closeBtn =
-document.getElementById(
-"mobileFilterClose"
-);
-
-if(closeBtn){
-closeBtn.onclick = close;
-}
-
-const applyBtn =
-document.getElementById(
-"applyFilters"
-);
-
-if(applyBtn){
-applyBtn.addEventListener(
-"click",
-()=>{
-if(window.innerWidth < 1024){
-close();
-}
-}
-);
-}
-
-const clearBtn =
-document.getElementById(
-"clearFilters"
-);
-
-if(clearBtn){
-clearBtn.addEventListener(
-"click",
-()=>{
-if(window.innerWidth < 1024){
-close();
-}
-}
-);
-}
-
-window.addEventListener(
-"resize",
-()=>{
-
-if(window.innerWidth >= 1024){
-close();
-}
-
-});
-
-document.addEventListener(
-"keydown",
-(e)=>{
-
-if(e.key === "Escape"){
-close();
-}
-
-});
-
+  window.addEventListener("resize", ()=>{
+    if(!drawer.isConnected) return;
+    if(!mobile()) close(false);
+    else if(!isOpen()) close(false);
+  });
+  close(false);
 }
 
 /* =========================================

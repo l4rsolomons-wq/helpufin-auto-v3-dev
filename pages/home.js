@@ -869,6 +869,7 @@ sizes="(max-width: 767px) 380px, 1380px"
 loading="eager"
 fetchpriority="high"
 decoding="async"
+alt=""
 class="
 home-hero-image
 absolute
@@ -927,7 +928,10 @@ bg-white
 ">
 
 <div
+role="button"
+tabindex="0"
 onclick="navigate('/browse')"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 class="
 home-action-card
 home-action-primary
@@ -966,7 +970,10 @@ Browse Vehicles
 </div>
 
 <div
+role="button"
+tabindex="0"
 onclick="navigate('/helpufin')"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 class="
 home-action-card
 home-action-supporting
@@ -1005,7 +1012,10 @@ Helpufin - Find Your Vehicle
 </div>
 
 <div
+role="button"
+tabindex="0"
 onclick="navigate('/sell/private')"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 class="
 home-action-card
 home-action-secondary
@@ -1044,7 +1054,10 @@ Sell Your Vehicle
 </div>
 
 <div
+role="button"
+tabindex="0"
 onclick="navigate('/sell/dealer')"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}"
 class="
 home-action-card
 home-action-supporting

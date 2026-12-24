@@ -1,14 +1,28 @@
+function positionToasts(){
+  let offset = window.innerWidth <= 480 ? 16 : 24;
+  const boxes = Array.from(document.querySelectorAll('.toast:not(.toast-hufa-success)'));
+  boxes.reverse().forEach(box=>{
+    box.style.bottom = `${offset}px`;
+    offset += box.offsetHeight + 10;
+  });
+}
+
+function existingToast(key){
+  return Array.from(document.querySelectorAll('.toast[data-hufa-toast-key]'))
+    .find(box=>box.dataset.hufaToastKey === key && box.dataset.dismissed !== 'true');
+}
+
 export function toast(msg){
-
-const box =
-document.createElement("div");
-
+const key = `message:${String(msg)}`;
+const existing = existingToast(key);
+if(existing) return existing;
+const box = document.createElement("div");
 box.className = "toast";
-
-/* PHASE 4 — announce toasts to assistive
-   technology. */
+box.dataset.hufaToastKey = key;
+box.dataset.tone = /failed|could not|couldn't|error|something went wrong|not found|unavailable|cannot|not allowed/i.test(String(msg)) ? 'error' : /please|only|limited|login|sign in/i.test(String(msg)) ? 'warning' : 'success';
 box.setAttribute("role", "status");
 box.setAttribute("aria-live", "polite");
+box.setAttribute("aria-atomic", "true");
 
 box.innerHTML = `
 
@@ -42,11 +56,12 @@ fill="none"
 stroke="currentColor"
 stroke-width="3"
 style="color:white;"
+aria-hidden="true"
 >
 <path
 stroke-linecap="round"
 stroke-linejoin="round"
-d="M5 13l4 4L19 7"
+d="${box.dataset.tone === 'success' ? 'M5 13l4 4L19 7' : 'M12 8v5m0 3h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'}"
 />
 </svg>
 
@@ -68,6 +83,7 @@ ${msg}
 `;
 
 document.body.appendChild(box);
+positionToasts();
 
 requestAnimationFrame(()=>{
 
@@ -76,22 +92,25 @@ box.classList.add("show");
 });
 
 setTimeout(()=>{
-
+box.dataset.dismissed = 'true';
 box.classList.remove("show");
 
 setTimeout(()=>{
-
 box.remove();
-
+positionToasts();
 },300);
 
 },5500);
-
+return box;
 }
 
 export function toastSuccess(title, description){
+  const key = `success:${String(title)}:${String(description)}`;
+  const existing = existingToast(key);
+  if(existing) return existing;
   const box = document.createElement("div");
   box.className = "toast toast-hufa-success";
+  box.dataset.hufaToastKey = key;
   box.setAttribute("role", "status");
   box.setAttribute("aria-live", "polite");
   box.setAttribute("aria-atomic", "true");
@@ -135,25 +154,78 @@ export function toastSuccess(title, description){
 /* 🔥 MODAL */
 /* ========================== */
 
-export function showModal(html){
+let modalReturnFocus = null;
+let modalKeysBound = false;
 
-const m =
-document.getElementById("modal");
-
-m.innerHTML = html;
-
-m.classList.remove("hidden");
-
+function modalFocusable(modal){
+  return Array.from(modal.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type="hidden"]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'))
+    .filter(el=>el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
 }
 
+function handleModalKeys(event){
+  const modal = document.getElementById("modal");
+  if(!modal || modal.classList.contains("hidden")) return;
+  if(event.key === "Escape"){
+    event.preventDefault();
+    closeModal();
+    return;
+  }
+  if(event.key !== "Tab") return;
+  const focusable = modalFocusable(modal);
+  if(!focusable.length){
+    event.preventDefault();
+    modal.querySelector('.modal-box')?.focus();
+    return;
+  }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if(event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))){
+    event.preventDefault();
+    last.focus();
+  }else if(!event.shiftKey && (document.activeElement === last || !modal.contains(document.activeElement))){
+    event.preventDefault();
+    first.focus();
+  }
+}
 
+export function showModal(html){
+  const modal = document.getElementById("modal");
+  if(!modal) return;
+  if(modal.classList.contains("hidden")) modalReturnFocus = document.activeElement;
+  modal.innerHTML = html;
+  modal.classList.remove("hidden");
+  modal.removeAttribute("aria-hidden");
+  modal.setAttribute("role", "dialog");
+  modal.setAttribute("aria-modal", "true");
+  document.body.classList.add("hufa-modal-open");
+
+  const box = modal.querySelector('.modal-box');
+  const heading = modal.querySelector('[data-modal-title],h1,h2,h3');
+  if(heading){
+    if(!heading.id) heading.id = "hufa-modal-title";
+    modal.setAttribute("aria-labelledby", heading.id);
+    modal.removeAttribute("aria-label");
+  }else{
+    modal.removeAttribute("aria-labelledby");
+    modal.setAttribute("aria-label", "Dialog");
+  }
+  if(box && !box.hasAttribute('tabindex')) box.setAttribute('tabindex','-1');
+  if(!modalKeysBound){
+    modalKeysBound = true;
+    document.addEventListener('keydown', handleModalKeys);
+  }
+  const target = modal.querySelector('[autofocus]') || modalFocusable(modal)[0] || box;
+  requestAnimationFrame(()=>{ if(!modal.classList.contains('hidden')) target?.focus({preventScroll:true}); });
+}
 
 export function closeModal(){
-
-document
-.getElementById("modal")
-.classList.add("hidden");
-
+  const modal = document.getElementById("modal");
+  if(!modal || modal.classList.contains("hidden")) return;
+  modal.classList.add("hidden");
+  modal.setAttribute("aria-hidden", "true");
+  document.body.classList.remove("hufa-modal-open");
+  if(modalReturnFocus?.isConnected) modalReturnFocus.focus({preventScroll:true});
+  modalReturnFocus = null;
 }
 
 /* ========================== */
@@ -413,26 +485,14 @@ setTimeout(show);
 /* ========================== */
 
 export function openImage(src){
-
-const m =
-document.getElementById("modal");
-
-m.innerHTML = `
-
-<div class="modal-box">
-
-<img src="${src}" class="max-w-full">
-
-<button onclick="closeModal()">
-Close
-</button>
-
-</div>
-
-`;
-
-m.classList.remove("hidden");
-
+  showModal(`
+    <div class="modal-box">
+      <h2 class="sr-only">Image viewer</h2>
+      <img src="${src}" class="max-w-full" alt="Vehicle image">
+      <button id="hufa-image-modal-close" type="button" class="btn btn-dark mt-4 w-full">Close</button>
+    </div>
+  `);
+  document.getElementById('hufa-image-modal-close')?.addEventListener('click', closeModal);
 }
 
 

@@ -1539,7 +1539,8 @@ ACCOUNT TYPE
 ============================================== -->
 <div>
 
-<span
+<label
+for="accountType"
 class="
 block
 text-[12px]
@@ -1551,7 +1552,7 @@ mb-2
 "
 >
 Account Type
-</span>
+</label>
 
 <select
 id="accountType"

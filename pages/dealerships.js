@@ -56,7 +56,7 @@ export function DealershipsPage() {
 setTimeout(init, 0);
 
 return `
-<div class="mx-auto max-w-[1200px] px-4 sm:px-6 md:px-8 py-6 md:py-8">
+<div class="dealerships-page mx-auto max-w-[1200px] px-4 sm:px-6 md:px-8 py-6 md:py-8">
 
 <!-- ===================== -->
 <!-- PAGE HEADER           -->

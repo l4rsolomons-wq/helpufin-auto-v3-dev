@@ -104,7 +104,11 @@ sm:gap-3
 cursor-pointer
 shrink-0
 "
-onclick="goHome()">
+role="link"
+tabindex="0"
+aria-label="Go to Home"
+onclick="goHome()"
+onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
 
 <img
 src="${asset("/assets/logo1.webp")}"
@@ -305,8 +309,10 @@ Logout
 <!-- MOBILE BUTTON -->
 <button
 id="hamburger"
+type="button"
 aria-label="Open Navigation Menu"
 aria-expanded="false"
+aria-controls="mobile-menu"
 class="
 mobile-hamburger
 hidden
@@ -328,9 +334,7 @@ display:none;
 "
 >
 
-<span class="material-symbols-outlined text-3xl">
-menu
-</span>
+<span class="material-symbols-outlined text-3xl" aria-hidden="true">menu</span>
 
 </button>
 
@@ -358,7 +362,7 @@ aria-label="Mobile Navigation"
 <!-- DRAWER HEADER -->
 <div class="mobile-menu-header">
 
-<div class="mobile-menu-brand" onclick="goHome()" role="link" aria-label="Go to Home">
+<div class="mobile-menu-brand" onclick="goHome()" role="link" tabindex="0" aria-label="Go to Home" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();this.click();}">
 
 <img
 src="${asset("/assets/logo1.webp")}"
@@ -377,9 +381,7 @@ id="mobileMenuClose"
 class="mobile-menu-close"
 aria-label="Close Navigation Menu">
 
-<span class="material-symbols-outlined">
-close
-</span>
+<span class="material-symbols-outlined" aria-hidden="true">close</span>
 
 </button>
 
@@ -649,6 +651,7 @@ hamburger.style.display =
 
 hamburger.style.display =
 "none";
+window.__closeMobileMenu?.();
 
 }
 
@@ -668,58 +671,46 @@ document.getElementById(
 );
 
 const closeMenu = ()=>{
-
-mobileMenu.classList.remove(
-"open"
-);
-
-overlay?.classList.remove(
-"active"
-);
-
-hamburger?.setAttribute(
-"aria-expanded",
-"false"
-);
-
-document.body.classList.remove(
-"mobile-menu-open"
-);
-
+const wasOpen = mobileMenu.classList.contains("open");
+mobileMenu.classList.remove("open");
+mobileMenu.setAttribute("aria-hidden", "true");
+mobileMenu.inert = true;
+overlay?.classList.remove("active");
+hamburger?.setAttribute("aria-expanded", "false");
+document.body.classList.remove("mobile-menu-open");
 document.body.style.overflow = "";
 document.body.style.touchAction = "";
-
+if(wasOpen && window.innerWidth < 1024) hamburger?.focus({preventScroll:true});
 };
 
-window.__closeMobileMenu =
-closeMenu;
+window.__closeMobileMenu = closeMenu;
+closeMenu();
 
 const openMenu = ()=>{
-
-mobileMenu.classList.add(
-"open"
-);
-
-overlay?.classList.add(
-"active"
-);
-
-hamburger?.setAttribute(
-"aria-expanded",
-"true"
-);
-
-document.body.classList.add(
-"mobile-menu-open"
-);
-
-document.body.style.overflow =
-"hidden";
-
-document.body.style.touchAction =
-"none";
-
+mobileMenu.classList.add("open");
+mobileMenu.setAttribute("aria-hidden", "false");
+mobileMenu.inert = false;
+overlay?.classList.add("active");
+hamburger?.setAttribute("aria-expanded", "true");
+document.body.classList.add("mobile-menu-open");
+document.body.style.overflow = "hidden";
+document.body.style.touchAction = "none";
+requestAnimationFrame(()=>document.getElementById("mobileMenuClose")?.focus({preventScroll:true}));
 };
+
+mobileMenu.addEventListener("keydown", (event)=>{
+if(!mobileMenu.classList.contains("open") || event.key !== "Tab") return;
+const controls = Array.from(mobileMenu.querySelectorAll('a[href],button:not([disabled]),[tabindex="0"]'))
+  .filter(el=>el.getClientRects().length && getComputedStyle(el).visibility !== "hidden");
+if(!controls.length) return;
+const first = controls[0];
+const last = controls[controls.length - 1];
+if(event.shiftKey && (document.activeElement === first || !mobileMenu.contains(document.activeElement))){
+  event.preventDefault(); last.focus();
+}else if(!event.shiftKey && (document.activeElement === last || !mobileMenu.contains(document.activeElement))){
+  event.preventDefault(); first.focus();
+}
+});
 
 hamburger.onclick = ()=>{
 

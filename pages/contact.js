@@ -35,8 +35,8 @@ export function ContactPage() {
     </div>
 
     <!-- CONTACT OPTIONS -->
-    <div class="contact-opts" role="list" aria-label="Contact options">
-      <a role="listitem" href="tel:+27642017584" aria-label="Call HUFA on +27 64 201 7584" class="contact-opt">
+    <div class="contact-opts" role="group" aria-label="Contact options">
+      <a href="tel:+27642017584" class="contact-opt">
         <span class="contact-opt-icon contact-opt-icon--blue" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.25a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9z"/></svg>
         </span>
@@ -44,7 +44,7 @@ export function ContactPage() {
         <span class="contact-opt-value">+27 64 201 7584</span>
         <span class="contact-opt-hint">Tap to call</span></span>
       </a>
-      <a role="listitem" href="mailto:drive@helpufin.co.za" aria-label="Email HUFA at drive@helpufin.co.za" class="contact-opt">
+      <a href="mailto:drive@helpufin.co.za" class="contact-opt">
         <span class="contact-opt-icon contact-opt-icon--gold" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg>
         </span>
@@ -52,7 +52,7 @@ export function ContactPage() {
         <span class="contact-opt-value contact-opt-value--break">drive@helpufin.co.za</span>
         <span class="contact-opt-hint">Tap to email</span></span>
       </a>
-      <a role="listitem" href="https://www.google.com/maps/search/?api=1&query=265%20Pigeon%20Cres%2C%20Montana%20Park%2C%20Pretoria%200182%2C%20South%20Africa" target="_blank" rel="noopener" aria-label="Visit HUFA at 265 Pigeon Cres, Montana Park, Pretoria 0182, open in Google Maps" class="contact-opt">
+      <a href="https://www.google.com/maps/search/?api=1&query=265%20Pigeon%20Cres%2C%20Montana%20Park%2C%20Pretoria%200182%2C%20South%20Africa" target="_blank" rel="noopener" class="contact-opt">
         <span class="contact-opt-icon contact-opt-icon--navy" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
         </span>
@@ -115,9 +115,9 @@ export function ContactPage() {
         <p class="contact-kicker">HUFA support</p>
         <h2 id="contactInfoHeading" class="contact-card-title">We&rsquo;re here to help</h2>
         <ul class="contact-info-list">
-          <li><a class="contact-info-row" href="tel:+27642017584" aria-label="Call HUFA on +27 64 201 7584"><span class="contact-info-ic contact-opt-icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.25a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9z"/></svg></span><span><span class="contact-info-t">Phone</span><span class="contact-info-v">+27 64 201 7584</span></span></a></li>
-          <li><a class="contact-info-row" href="mailto:drive@helpufin.co.za" aria-label="Email HUFA at drive@helpufin.co.za"><span class="contact-info-ic contact-opt-icon--gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span><span><span class="contact-info-t">Email</span><span class="contact-info-v contact-opt-value--break">drive@helpufin.co.za</span></span></a></li>
-          <li><a class="contact-info-row" href="https://www.google.com/maps/search/?api=1&query=265%20Pigeon%20Cres%2C%20Montana%20Park%2C%20Pretoria%200182%2C%20South%20Africa" target="_blank" rel="noopener" aria-label="Visit HUFA at 265 Pigeon Cres, Montana Park, Pretoria 0182, open in Google Maps"><span class="contact-info-ic contact-opt-icon--navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><span><span class="contact-info-t">Visit</span><span class="contact-info-v">265 Pigeon Cres, Montana Park, Pretoria 0182</span></span></a></li>
+          <li><a class="contact-info-row" href="tel:+27642017584"><span class="contact-info-ic contact-opt-icon--blue" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.13.96.36 1.9.7 2.8a2 2 0 0 1-.45 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.25a2 2 0 0 1 2.1-.45c.9.34 1.84.57 2.8.7A2 2 0 0 1 22 16.9z"/></svg></span><span><span class="contact-info-t">Phone</span><span class="contact-info-v">+27 64 201 7584</span></span></a></li>
+          <li><a class="contact-info-row" href="mailto:drive@helpufin.co.za"><span class="contact-info-ic contact-opt-icon--gold" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/></svg></span><span><span class="contact-info-t">Email</span><span class="contact-info-v contact-opt-value--break">drive@helpufin.co.za</span></span></a></li>
+          <li><a class="contact-info-row" href="https://www.google.com/maps/search/?api=1&query=265%20Pigeon%20Cres%2C%20Montana%20Park%2C%20Pretoria%200182%2C%20South%20Africa" target="_blank" rel="noopener"><span class="contact-info-ic contact-opt-icon--navy" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg></span><span><span class="contact-info-t">Visit</span><span class="contact-info-v">265 Pigeon Cres, Montana Park, Pretoria 0182</span></span></a></li>
           <li><span class="contact-info-row contact-info-row--static"><span class="contact-info-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg></span><span><span class="contact-info-t">Hours</span><span class="contact-info-v contact-info-v--static">Mon&ndash;Fri, business hours</span></span></span></li>
         </ul>
         <p class="contact-quick-h">Quick links</p>
