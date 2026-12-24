@@ -24684,7 +24684,7 @@ class="
 rounded-lg
 ${v.is_featured
   ? 'border border-[#E48A2F]/40 bg-[#E48A2F]/10 text-[#B4691D] hover:bg-[#E48A2F]/20'
-  : 'bg-[#E48A2F] hover:bg-[#D07A22] text-white'}
+  : 'hufa-on-orange bg-[#E48A2F] hover:bg-[#D07A22] text-white'}
 px-3.5
 py-2
 text-[13px]

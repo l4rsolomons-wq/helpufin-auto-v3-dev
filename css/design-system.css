@@ -16,6 +16,50 @@
    ========================================================================== */
 
 /* --------------------------------------------------------------------------
+   0. SELF-HOSTED FONTS
+   Manrope (variable, latin) + Material Symbols subset. Declared here so no
+   external font CDN is required; the icon class carries its own shaping
+   rules (liga/rlig) when the legacy stylesheet is unavailable.
+   -------------------------------------------------------------------------- */
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../assets/fonts/manrope-latin-variable.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Material Symbols Outlined';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('../assets/fonts/material-symbols-outlined.woff2') format('woff2');
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined' !important;
+  font-weight: 400 !important;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-feature-settings: 'liga' 1, 'rlig' 1;
+  -webkit-font-feature-settings: 'liga' 1, 'rlig' 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  flex-shrink: 0;
+  user-select: none;
+}
+:where(.material-symbols-outlined) { font-size: 24px; }
+
+/* --------------------------------------------------------------------------
    1. DESIGN TOKENS
    -------------------------------------------------------------------------- */
 :root {
@@ -1404,3 +1448,99 @@ body.hufa-modal-open { overflow: hidden; }
 }
 .credit-page .card, .apply-page .card { border-radius: var(--hufa-radius-lg); }
 .credit-page label { color: var(--hufa-muted); font-size: 13.5px; }
+
+/* --------------------------------------------------------------------------
+   30. CONTRAST CORRECTIONS (axe findings + audit)
+   -------------------------------------------------------------------------- */
+/* Legacy "button.border { color:#1F2937 !important }" beats Tailwind's
+   .text-white on bordered colored buttons — restore the intended white,
+   except on orange buttons where navy text is the accessible treatment. */
+button[class*='bg-'][class*='text-white']:not([class*='bg-[#E48A2F]']):not([class*='bg-[#D97822]']) { color: #fff !important; }
+button[class*='bg-'][class*='text-white']:not([class*='bg-[#E48A2F]']):not([class*='bg-[#D97822]']) span { color: #fff !important; }
+
+/* Browse card-detail toggle: active pill rendered navy (white on #3B82F6
+   fails AA at its 10px size; navy keeps the selected state unambiguous). */
+.browse-toolbar-actions [data-card-detail-selector] button[class*='bg-[#3B82F6]'] {
+  background: var(--hufa-navy) !important;
+  border-color: var(--hufa-navy) !important;
+  color: #fff !important;
+}
+
+/* Browse price-range readout: small orange text on white */
+#priceLive { color: var(--hufa-orange-deep) !important; font-variant-numeric: tabular-nums; }
+
+/* Contact info labels */
+.contact-info-t { color: var(--hufa-muted) !important; }
+
+/* Helpufin wizard journey rail: pending-step text must stay readable
+   (steps remain visually distinguished by their badge treatment). */
+#helpufind-wizard .opacity-60 { opacity: 1 !important; }
+#helpufind-wizard .opacity-60 .text-slate-500 { color: var(--hufa-muted) !important; }
+#helpufind-sidebar .opacity-60 { opacity: 1 !important; }
+#helpufind-sidebar .opacity-60 .text-slate-500 { color: var(--hufa-muted) !important; }
+
+/* Browse hero search CTA: navy text on the orange button (span included) */
+.browse-search-shell #heroSearchBtn,
+.browse-search-shell #heroSearchBtn span,
+.browse-search-shell .browse-search-btn,
+.browse-search-shell .browse-search-btn span { color: var(--hufa-navy-deep) !important; }
+
+/* --------------------------------------------------------------------------
+   31. HOME SEARCH BAR (components/searchBar.js)
+   -------------------------------------------------------------------------- */
+.home-search-anchor > .bg-white {
+  border-radius: 14px !important;
+  border: 1px solid var(--hufa-line) !important;
+  box-shadow: var(--hufa-shadow-1) !important;
+}
+.home-search-anchor #q { color: var(--hufa-navy) !important; min-height: 30px; }
+.home-search-anchor #q::placeholder { color: var(--hufa-faint); }
+
+/* Selected filter token chips */
+#tokenContainer > span {
+  background: var(--hufa-blue-tint) !important;
+  border: 1px solid var(--hufa-line) !important;
+  color: var(--hufa-navy) !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+  font-size: 12px;
+}
+#tokenContainer > span button { color: var(--hufa-muted-soft) !important; min-width: 20px; min-height: 20px; }
+#tokenContainer > span button:hover { color: var(--hufa-error) !important; }
+
+/* Search CTA: navy on the brand orange (AA at 12px) */
+#go { color: var(--hufa-navy-deep) !important; border-radius: 10px !important; min-height: 32px; }
+
+/* Suggestions dropdown */
+#suggestions {
+  border-radius: 14px !important;
+  border: 1px solid var(--hufa-line) !important;
+  box-shadow: var(--hufa-shadow-3) !important;
+}
+#suggestions > * { transition: background var(--hufa-fast) var(--hufa-ease); }
+#suggestions > *:hover, #suggestions > *[aria-selected="true"] { background: var(--hufa-blue-tint) !important; }
+
+/* Quick-filter capsule selects */
+#quickFilters .bg-white {
+  border-radius: 14px !important;
+  border-color: var(--hufa-line) !important;
+}
+#quickFilters select {
+  border: 1px solid var(--hufa-line) !important;
+  border-radius: 10px !important;
+  color: var(--hufa-navy) !important;
+  background: var(--hufa-surface) !important;
+  transition: border-color var(--hufa-fast) var(--hufa-ease), box-shadow var(--hufa-fast) var(--hufa-ease);
+}
+#quickFilters select:hover { border-color: var(--hufa-line-strong) !important; }
+#quickFilters select:focus-visible { border-color: var(--hufa-orange) !important; box-shadow: 0 0 0 3px var(--hufa-orange-ring) !important; outline: none !important; }
+#quickFilters label { color: var(--hufa-muted) !important; letter-spacing: .08em; }
+
+/* --------------------------------------------------------------------------
+   32. SOLID-ORANGE ACTIONS — navy text treatment (AA on #E48A2F)
+   Utility hook .hufa-on-orange plus scoped legacy selectors.
+   -------------------------------------------------------------------------- */
+.hufa-on-orange, .hufa-on-orange span { color: var(--hufa-navy-deep) !important; }
+.dealer-cta, .dealer-cta span, .dealer-clear-btn, .dealer-clear-btn span { color: var(--hufa-navy-deep) !important; }
+#inventoryMakeApply, #inventoryBodyApply { color: var(--hufa-navy-deep) !important; }
+#vehicleInterestsNavBadge { color: var(--hufa-navy-deep) !important; }

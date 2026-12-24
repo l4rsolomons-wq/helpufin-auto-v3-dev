@@ -332,7 +332,7 @@ z-20
 absolute
 left-4 md:left-[40px]
 top-[-4px]
-max-w-[280px] md:max-w-[310px]
+max-w-[300px] md:max-w-[480px]
 ">
 
 <!-- Main hero heading section -->

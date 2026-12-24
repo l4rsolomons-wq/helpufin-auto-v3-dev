@@ -1,10 +1,15 @@
 function positionToasts(){
-  const offset = window.innerWidth <= 480 ? 12 : 24;
+  let offset = window.innerWidth <= 480 ? 12 : 24;
   const boxes = Array.from(document.querySelectorAll('.toast'));
   boxes.reverse().forEach(box=>{
     box.style.bottom = `${offset}px`;
     offset += box.offsetHeight + 10;
   });
+}
+
+function existingToast(key){
+  return Array.from(document.querySelectorAll('.toast[data-hufa-toast-key]'))
+    .find(box=>box.dataset.hufaToastKey === key && box.dataset.dismissed !== 'true');
 }
 
 /* Presentation-only HTML escaping for shared feedback components */

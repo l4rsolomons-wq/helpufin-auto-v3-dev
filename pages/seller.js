@@ -470,7 +470,7 @@ function renderGrid() {
         </div>
         <p class="text-[10px] font-extrabold uppercase tracking-[0.28em] text-[#E48A2F]">No Vehicles Found</p>
         <p class="mt-1 text-sm text-slate-500">We couldn't find a vehicle matching your search.</p>
-        <button type="button" onclick="clearSellerSearch()" class="mt-5 inline-flex h-11 items-center justify-center rounded-[12px] bg-[#E48A2F] px-6 text-[13px] font-bold text-white transition hover:bg-[#E48A2F]/90">Clear Search</button>
+        <button type="button" onclick="clearSellerSearch()" class="hufa-on-orange mt-5 inline-flex h-11 items-center justify-center rounded-[12px] bg-[#E48A2F] px-6 text-[13px] font-bold text-white transition hover:bg-[#E48A2F]/90">Clear Search</button>
       </div>`;
     return;
   }
