@@ -568,7 +568,7 @@ export function renderVehicleCardSkeletons(count = 6) {
 <div class="
 vehicle-card
 bg-white
-rounded-xl
+rounded-2xl
 overflow-hidden
 border
 border-slate-200
@@ -578,55 +578,55 @@ flex
 flex-col
 ">
 
-  <!-- IMAGE PLACEHOLDER (premium light sweep) -->
+  <!-- MEDIA PLACEHOLDER (matches 16:10 production media) -->
   <div class="
   relative
   overflow-hidden
-  h-[130px]
+  aspect-[16/10]
   skeleton-image
+  hufa-grid-media
   ">
   </div>
 
   <!-- BODY -->
-  <div class="vehicle-card-body px-1 py-0.5 flex flex-col flex-1">
+  <div class="vehicle-card-body px-4 pt-3 pb-4 flex flex-col flex-1">
 
-    <!-- TITLE (min-h matches production 2-line title) -->
-    <div class="min-h-[32px] flex items-start w-full">
-      <div class="skeleton-shimmer h-3.5 w-3/4 rounded-md"></div>
+    <!-- TITLE -->
+    <div class="min-h-[24px] flex items-start w-full">
+      <div class="skeleton-shimmer h-4 w-3/4 rounded-md"></div>
     </div>
 
-    <!-- PRICE -->
-    <div class="mt-1 flex flex-col gap-0.5">
-      <div class="skeleton-shimmer h-4 w-1/3 rounded-md"></div>
+    <!-- PRICE + FINANCE -->
+    <div class="mt-2 flex items-end justify-between gap-3">
+      <div class="skeleton-shimmer h-6 w-1/3 rounded-md"></div>
+      <div class="skeleton-shimmer h-5 w-24 rounded-full"></div>
     </div>
 
-    <!-- META ROW 1 (Year • Mileage) -->
-    <div class="vehicle-meta mt-1.5">
+    <!-- META ROWS -->
+    <div class="vehicle-meta hufa-card-meta mt-2.5">
       <div class="skeleton-shimmer h-3 w-8 rounded"></div>
       <span class="vehicle-dot"></span>
       <div class="skeleton-shimmer h-3 w-14 rounded"></div>
     </div>
-
-    <!-- META ROW 2 (Body • Fuel) -->
-    <div class="vehicle-meta mt-1.5">
+    <div class="vehicle-meta hufa-card-meta mt-1.5">
       <div class="skeleton-shimmer h-3 w-12 rounded"></div>
       <span class="vehicle-dot"></span>
       <div class="skeleton-shimmer h-3 w-10 rounded"></div>
     </div>
 
-    <!-- SPEC GRID (icon + label + value) -->
-    <div class="grid grid-cols-3 gap-1 mt-1.5">
-      <div class="bg-slate-50 border border-slate-100 rounded-lg p-1 text-center">
+    <!-- SPEC WELLS -->
+    <div class="grid grid-cols-3 gap-1.5 mt-2.5">
+      <div class="hufa-spec-well rounded-lg p-1.5 text-center">
         <div class="skeleton-shimmer h-4 w-4 mx-auto rounded mb-1"></div>
         <div class="skeleton-shimmer h-2 w-8 mx-auto rounded mb-0.5"></div>
         <div class="skeleton-shimmer h-2.5 w-10 mx-auto rounded"></div>
       </div>
-      <div class="bg-slate-50 border border-slate-100 rounded-lg p-1 text-center">
+      <div class="hufa-spec-well rounded-lg p-1.5 text-center">
         <div class="skeleton-shimmer h-4 w-4 mx-auto rounded mb-1"></div>
         <div class="skeleton-shimmer h-2 w-8 mx-auto rounded mb-0.5"></div>
         <div class="skeleton-shimmer h-2.5 w-10 mx-auto rounded"></div>
       </div>
-      <div class="bg-slate-50 border border-slate-100 rounded-lg p-1 text-center">
+      <div class="hufa-spec-well rounded-lg p-1.5 text-center">
         <div class="skeleton-shimmer h-4 w-4 mx-auto rounded mb-1"></div>
         <div class="skeleton-shimmer h-2 w-8 mx-auto rounded mb-0.5"></div>
         <div class="skeleton-shimmer h-2.5 w-10 mx-auto rounded"></div>
@@ -634,17 +634,22 @@ flex-col
     </div>
 
     <!-- DEALER BADGE -->
-    <div class="mt-2">
+    <div class="mt-2.5">
       <div class="skeleton-shimmer h-6 w-28 rounded-full"></div>
     </div>
 
-    <!-- FOOTER (location + action pills) -->
-    <div class="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between">
+    <!-- FOOTER (location + action circles) -->
+    <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between">
       <div class="skeleton-shimmer h-3 w-16 rounded"></div>
       <div class="flex items-center gap-2">
-        <div class="skeleton-shimmer w-8 h-8 rounded-full border border-slate-200"></div>
-        <div class="skeleton-shimmer w-8 h-8 rounded-full border border-slate-200"></div>
+        <div class="skeleton-shimmer w-9 h-9 rounded-full border border-slate-200"></div>
+        <div class="skeleton-shimmer w-9 h-9 rounded-full border border-slate-200"></div>
       </div>
+    </div>
+
+    <!-- CTA PILL -->
+    <div class="mt-auto pt-3">
+      <div class="skeleton-shimmer h-11 w-full rounded-full"></div>
     </div>
 
   </div>
@@ -718,10 +723,10 @@ vehicle-card
 vehicle-card-list
 compare-fade
 bg-white
-rounded-xl
+rounded-2xl
 overflow-hidden
 border
-border-slate-300
+border-slate-200
 shadow-sm
 hover:shadow-xl
 transition-all
@@ -741,9 +746,10 @@ onclick="viewVehicle('${v.id}')">
   <div class="
   relative
   flex-shrink-0
-  w-[260px]
-  h-[170px]
+  w-[250px]
+  h-[168px]
   vehicle-card-media
+  hufa-list-media
   rounded-xl
   overflow-hidden
   ">
@@ -757,32 +763,28 @@ onclick="viewVehicle('${v.id}')">
       onerror="this.onerror=null;this.src='${imageFallback}'"
       class="w-full h-full object-cover transition-transform duration-500"
     >
+    <div class="hufa-card-scrim" aria-hidden="true"></div>
   </div>
 
   <!-- BODY -->
-  <div class="flex-1 min-w-0 flex flex-col items-start min-w-0 flex-1">
+  <div class="flex-1 min-w-0 flex flex-col items-start">
 
     ${extraBadge}
 
-    <div class="text-sm font-semibold text-slate-900 leading-tight min-h-[32px] flex items-start">
+    <div class="hufa-card-title">
       ${title}
     </div>
 
-    <div class="mt-1 flex flex-col gap-0.5">
-      <div class="text-base font-bold ${v.is_featured ? 'text-[#A95112]' : 'text-[#0A192F]'} tracking-tight">
+    <div class="mt-1.5 flex flex-wrap items-end gap-x-3 gap-y-1">
+      <div class="hufa-card-price">
         ${formatPrice(v.price)}
       </div>
-      ${priceReductionBlock(v)}
+      ${financeEstimate ? `<div class="hufa-card-finance">Est ${formatPrice(financeEstimate)}/mo</div>` : ""}
     </div>
-
-    ${financeEstimate ? `
-    <div class="mt-1 text-xs text-slate-500">
-      <span class="font-medium">Estimated:</span> ${formatPrice(financeEstimate)}/month
-    </div>
-    ` : ""}
+    ${priceReductionBlock(v)}
 
     <!-- SPEC ROW -->
-    <div class="vehicle-meta mt-1.5">
+    <div class="vehicle-meta hufa-card-meta mt-2">
       <span>${v.year || "-"}</span>
       <span class="vehicle-dot"></span>
       <span>${formatMileage(v.mileage)}</span>
@@ -799,13 +801,13 @@ onclick="viewVehicle('${v.id}')">
     ${detailHtml}
 
     <!-- BADGE ROW (seller + status chips, wraps cleanly) -->
-    <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+    <div class="mt-2 flex flex-wrap items-center gap-1.5">
       ${sellerBadge(v)}
       ${badgeBlockInline(v)}
     </div>
 
-    <div class="mt-1.5 flex items-center justify-between text-sm">
-      <span class="text-slate-500 truncate max-w-[200px]">${getLocation(v)}</span>
+    <div class="mt-1.5 flex items-center justify-between text-sm w-full">
+      <span class="hufa-card-loc truncate max-w-[240px]">${getLocation(v)}</span>
     </div>
 
   </div>
@@ -824,17 +826,19 @@ onclick="viewVehicle('${v.id}')">
 `;
   }
 
-  /* ---- GRID LAYOUT (unchanged) ---- */
+  /* ---- GRID LAYOUT (v2 "Grand Touring") ---- */
+
+  const financeEstimate = getFinanceEstimate(v);
 
   return `
 <div class="
 vehicle-card
 compare-fade
 bg-white
-rounded-xl
+rounded-2xl
 overflow-hidden
 border
-border-slate-300
+border-slate-200
 shadow-sm
 hover:shadow-xl
 transition-all
@@ -851,46 +855,49 @@ data-card-detail-level="${detailLevel === "detailed" ? "detailed" : "simple"}"
 data-expanded="false"
 onclick="viewVehicle('${v.id}')">
 
-  <!-- IMAGE -->
-  <div class="relative overflow-hidden aspect-[4/3] vehicle-card-media">
+  <!-- MEDIA (16:10, cover, bottom scrim, badges overlaid) -->
+  <div class="relative overflow-hidden aspect-[16/10] vehicle-card-media hufa-grid-media">
     <img
       src="${v.image_url || imageFallback}"
       width="400"
-      height="300"
+      height="250"
       loading="lazy"
       decoding="async"
       alt="${v.make} ${v.model}"
       onerror="this.onerror=null;this.src='${imageFallback}'"
-      class="w-full h-full object-contain transition-transform duration-500 hover:scale-105"
+      class="w-full h-full object-cover transition-transform duration-500"
     >
+    <div class="hufa-card-scrim" aria-hidden="true"></div>
 
+    ${badgeBlock(v)}
     ${overlayRight ? `<div class="absolute top-3 right-3 z-20">${overlayRight}</div>` : ""}
   </div>
 
   <!-- BODY -->
-  <div class="vehicle-card-body px-1 py-0.5 flex flex-col flex-1">
+  <div class="vehicle-card-body px-4 pt-3 pb-4 flex flex-col flex-1">
 
     ${extraBadge}
 
-    <div class="text-sm font-semibold text-slate-900 leading-tight min-h-[32px] flex items-start">
+    <div class="hufa-card-title">
       ${title}
     </div>
 
-    <div class="mt-1 flex flex-col gap-0.5">
-      <div class="text-base font-bold ${v.is_featured ? 'text-[#A95112]' : 'text-[#0A192F]'} tracking-tight">
+    <div class="mt-1.5 flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+      <div class="hufa-card-price">
         ${formatPrice(v.price)}
       </div>
-      ${priceReductionBlock(v)}
+      ${financeEstimate ? `<div class="hufa-card-finance">Est ${formatPrice(financeEstimate)}/mo</div>` : ""}
     </div>
+    ${priceReductionBlock(v)}
 
     <!-- YEAR / MILEAGE -->
-    <div class="vehicle-meta mt-1.5">
+    <div class="vehicle-meta hufa-card-meta mt-2">
       <span>${v.year || "-"}</span>
       <span class="vehicle-dot"></span>
       <span>${formatMileage(v.mileage)}</span>
     </div>
 
-    <div class="vehicle-meta mt-1.5">
+    <div class="vehicle-meta hufa-card-meta mt-1">
       <span>${v.body_type || "Vehicle"}</span>
       <span class="vehicle-dot"></span>
       <span>${v.fuel_type || "Petrol"}</span>
@@ -900,38 +907,26 @@ onclick="viewVehicle('${v.id}')">
 
     ${detailHtml}
 
-    <div class="mt-2 flex flex-wrap items-center gap-1.5">
+    <div class="mt-2.5 flex flex-wrap items-center gap-1.5">
       ${sellerBadge(v)}
       ${badgeBlockInline(v)}
     </div>
 
-    <div class="mt-1.5 pt-1.5 border-t border-slate-100 flex items-center justify-between text-sm">
-      <span class="text-slate-500 truncate">${getLocation(v)}</span>
+    <div class="mt-1.5 pt-2 border-t border-slate-100 flex items-center justify-between text-sm">
+      <span class="hufa-card-loc truncate">${getLocation(v)}</span>
       <div class="flex items-center gap-2">
         ${actionHtml}
       </div>
     </div>
 
-    <!-- VIEW VEHICLE CTA (anchored to card bottom) -->
-    <div class="mt-auto pt-2">
+    <!-- VIEW VEHICLE CTA (pill, anchored to card bottom) -->
+    <div class="mt-auto pt-3">
       <button
         onclick="event.stopPropagation(); viewVehicle('${v.id}')"
-        class="w-full h-10 group cursor-pointer flex items-center justify-center gap-3 rounded-[12px] font-bold text-[13px] transition-all duration-300 ${v.is_featured ? 'bg-[#E48A2F] hover:bg-[#D97822] text-[#08111F]' : 'bg-[#0A192F] hover:bg-[#13233D] text-white'}"
+        class="hufa-card-cta ${v.is_featured ? 'hufa-card-cta--featured' : ''} w-full h-11 cursor-pointer flex items-center justify-center font-bold text-[13px]"
       >
-        <span class="
-          relative
-          after:absolute
-          after:left-0
-          after:bottom-[-4px]
-          after:h-[2px]
-          after:w-0
-          after:bg-current
-          after:transition-all
-          after:duration-300
-          group-hover:after:w-full
-        ">
-          View Vehicle
-        </span>
+        View Vehicle
+        <svg class="hufa-card-cta-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>
       </button>
     </div>
 
