@@ -2545,7 +2545,7 @@ body {
 }
 .hufa-page-heading-desc{
   font-size:.86rem;
-  color:#7A8BA3;
+  color:#5A6E88;
   max-width:540px;
 }
 @media (min-width:1024px){
@@ -2574,7 +2574,7 @@ body {
 }
 .dealer-overview-date{
   margin:0 0 12px;
-  color:#7A8BA3;
+  color:#5A6E88;
   font-size:.72rem;
   font-weight:800;
   letter-spacing:.13em;
@@ -2611,6 +2611,7 @@ body {
   border-color:#E48A2F;
   border-radius:11px;
   font-weight:750;
+  color:#08111F !important;
 }
 .dealer-dashboard-overview .dealer-overview-primary:hover{
   background:#D97822;
@@ -2658,7 +2659,7 @@ body {
   border-left:0;
 }
 .dealer-dashboard-overview .dealer-overview-kpi p{
-  color:#7A8BA3;
+  color:#5A6E88;
   font-size:.64rem;
   font-weight:800;
   letter-spacing:.1em;
@@ -2669,7 +2670,7 @@ body {
   font-size:clamp(1.55rem,2.2vw,2rem);
 }
 .dealer-dashboard-overview .dealer-overview-kpi span{
-  color:#8296AE;
+  color:#64748B;
   font-size:.71rem;
 }
 .dealer-dashboard-overview .dealer-overview-kpi-primary{
@@ -2678,13 +2679,13 @@ body {
   box-shadow:inset 0 3px 0 0 #E48A2F;
 }
 .dealer-dashboard-overview .dealer-overview-kpi-primary p{
-  color:#7A8BA3;
+  color:#5A6E88;
 }
 .dealer-dashboard-overview .dealer-overview-kpi-primary strong{
   color:#0A192F;
 }
 .dealer-dashboard-overview .dealer-overview-kpi-primary span{
-  color:#8296AE;
+  color:#64748B;
 }
 
 /* --- 60.8 — Overview panels + analytics controls -------------------------- */
@@ -2705,13 +2706,20 @@ body {
 .dealer-dashboard-overview .dealer-overview-panel-heading h2{
   font-size:1.14rem;
 }
+.dealer-dashboard-overview .dealer-overview-panel-heading p:last-child,
+.dealer-overview-panel-heading p:last-child{
+  color:#5A6E88;
+}
+.dealer-dashboard-overview .dealer-overview-eyebrow{
+  color:#8F4413;
+}
 .dealer-dashboard-overview .ov-seg{
   background:#F1F5FA;
   border-color:#E3EAF3;
 }
 .dealer-dashboard-overview .ov-seg-btn{
   border-radius:8px;
-  color:#5A6E88;
+  color:#47596F;
   font-weight:700;
 }
 #dashboardView .ov-seg-btn.active,
@@ -2772,8 +2780,8 @@ body {
   min-width:36px;
   padding:3px 11px;
   border-radius:999px;
-  background:rgba(228,138,47,.13);
-  color:#A95112;
+  background:rgba(228,138,47,.16);
+  color:#8F4413;
   font-size:.8rem;
   font-weight:800;
   letter-spacing:0;
@@ -2781,7 +2789,7 @@ body {
 }
 .crm-pipeline-sub{
   margin:5px 0 0;
-  color:#7A8BA3;
+  color:#5A6E88;
   font-size:.82rem;
   line-height:1.5;
 }
@@ -2880,6 +2888,10 @@ body {
 #crmLeadTable .crm2-contact{
   color:#5A6E88;
 }
+#crmLeadTable .crm2-contact a{
+  text-decoration:underline;
+  text-underline-offset:2px;
+}
 #crmLeadTable .crm2-enquiry{
   background:#F6F9FC;
   border-left-color:#DCE6F2;
@@ -2918,7 +2930,7 @@ body {
   padding-left:0;
 }
 #inventoryUsage .dashboard-kpi-card .dashboard-kpi-label{
-  color:#7A8BA3;
+  color:#5A6E88;
   font-size:.63rem;
   font-weight:800;
   letter-spacing:.1em;
@@ -2932,7 +2944,7 @@ body {
   margin:6px 0 3px;
 }
 #inventoryUsage .dashboard-kpi-sub{
-  color:#8296AE;
+  color:#64748B;
   font-size:.71rem;
 }
 #inventoryUsage > .dashboard-kpi-label{
@@ -2945,7 +2957,7 @@ body {
 }
 #inventoryUsage #inventoryUsagePlan{
   margin:0 0 14px;
-  color:#7A8BA3;
+  color:#5A6E88;
   font-size:.76rem;
 }
 /* --- 60.11 — Responsive guards -------------------------------------------- */
@@ -3067,4 +3079,46 @@ body {
 }
 #app span.bg-\[\#C6A75D\]{
   background-color:#E48A2F;
+}
+
+/* --- 60.13 — Dashboard accessibility contrast pass ------------------------ */
+#app #dashboardView .ov-seg-btn{
+  color:#47596F;
+}
+#app #dashboardView .ov-seg-btn.active{
+  color:#FFFFFF !important;
+}
+#app #ovSummaryLabel,
+#app #ovRangeLabel{
+  color:#47596F !important;
+}
+#app .ov-chart-empty{
+  color:#64748B;
+}
+#crmPipelineCard h2 span#crmLeadCount{
+  color:#8F4413 !important;
+}
+#app .dashboard-ranked-views span{
+  color:#5A6E88;
+}
+#app .dashboard-ranked-views b{
+  color:#0A192F;
+}
+#dashboardView .text-slate-400{
+  color:#5A6E88;
+}
+#dashboardView .text-gray-500{
+  color:#5A6E88;
+}
+#dashboardView .text-\[\#94A3B8\]{
+  color:#5A6E88;
+}
+#dashboardView .hover\:bg-\[\#D07A22\][onclick="goUpload()"]{
+  color:#08111F !important;
+}
+#dashboardView .text-gray-400{
+  color:#64748B;
+}
+#dashboardView span.py-0\.5[class*="bg-[#E48A2F]"]{
+  color:#08111F !important;
 }

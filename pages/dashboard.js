@@ -16082,7 +16082,7 @@ box.innerHTML = isPrivateSellerOverview ? `
           <p class="private-overview-section-copy">Views, saves and enquiries for your listings.</p>
         </div>
         <div class="private-overview-chart-controls">
-          <div class="ov-seg" role="tablist" aria-label="Analytics metric">
+          <div class="ov-seg" aria-label="Analytics metric">
             <button type="button" class="ov-seg-btn active" data-metric="views" onclick="setOverviewMetric('views')">Views</button>
             <button type="button" class="ov-seg-btn" data-metric="saves" onclick="setOverviewMetric('saves')">Saves</button>
             <button type="button" class="ov-seg-btn" data-metric="enquiries" onclick="setOverviewMetric('enquiries')">Enquiries</button>
@@ -16172,7 +16172,7 @@ box.innerHTML = isPrivateSellerOverview ? `
         <p>Realtime dealership engagement</p>
       </div>
       <div class="dealer-overview-chart-controls">
-        <div class="ov-seg" role="tablist" aria-label="Analytics metric">
+        <div class="ov-seg" aria-label="Analytics metric">
           <button type="button" class="ov-seg-btn active" data-metric="views" onclick="setOverviewMetric('views')">Views</button>
           <button type="button" class="ov-seg-btn" data-metric="saves" onclick="setOverviewMetric('saves')">Saves</button>
           <button type="button" class="ov-seg-btn" data-metric="enquiries" onclick="setOverviewMetric('enquiries')">Enquiries</button>
@@ -23839,6 +23839,7 @@ active:scale-90
 
 <select
 id="inventoryStatusFilter"
+aria-label="Filter inventory by status"
 class="
 dashboard-select
 ">
@@ -23880,6 +23881,7 @@ Draft
 
 <select
 id="inventoryModelFilter"
+aria-label="Filter inventory by model"
 class="
 dashboard-select
 ">
@@ -23905,6 +23907,7 @@ All Models
 
 <select
 id="inventorySort"
+aria-label="Sort inventory"
 class="
 dashboard-select
 ">
@@ -24409,6 +24412,7 @@ overflow-visible
   <input 
     type="checkbox"
     data-id="${v.id}"
+    aria-label="Select ${escapeHtmlAttr(v.title || "vehicle")}"
     ${selectedVehicles.has(String(v.id)) ? "checked" : ""}
     class="
 absolute
@@ -24477,6 +24481,7 @@ flex-shrink-0
   ${v.image_url ? `
 <img 
 src="${v.image_url || PLACEHOLDER}"
+alt="${escapeHtmlAttr(v.title || v.model || "Vehicle image")}"
 loading="lazy"
 decoding="async"
 onerror="this.src='${PLACEHOLDER}'"
@@ -27711,6 +27716,7 @@ const rankedRows =
 
 <img
 src="${v.image_url || PLACEHOLDER}"
+alt=""
 loading="lazy"
 decoding="async"
 onerror="this.src='${PLACEHOLDER}'"
