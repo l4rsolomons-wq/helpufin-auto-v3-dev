@@ -41,6 +41,7 @@ setTimeout(()=>loadVehicles(pageGeneration));
 return `
 
 <div class="
+myv-page
 max-w-[1700px]
 mx-auto
 px-5

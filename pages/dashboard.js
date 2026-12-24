@@ -946,35 +946,7 @@ Edit Profile
      Hidden by default (account_type === "dealer" unhides it
      in applyDashboardProfile). Opens the dedicated editor at
      /dashboard/dealership, which enforces the same rule. -->
-<button
-id="editDealershipPageBtn"
-type="button"
-class="dashboard-edit-dealership-btn"
-onclick="navigate('/dashboard/dealership')"
-aria-label="Edit Dealership Page"
-title="Edit Dealership Page"
-hidden
->
 
-<svg xmlns="http://www.w3.org/2000/svg"
-class="w-3.5 h-3.5 flex-shrink-0"
-fill="none"
-viewBox="0 0 24 24"
-stroke="currentColor"
-aria-hidden="true">
-
-<path stroke-linecap="round"
-stroke-linejoin="round"
-stroke-width="2"
-d="M4 7h16M9 11h6M7 15h10M4 4h16" />
-
-</svg>
-
-<span>
-Edit Dealership Page
-</span>
-
-</button>
 
 <!-- NAVIGATION -->
 ${loadingSidebar ? `
@@ -1016,7 +988,7 @@ transition
 "
 onclick="${viewAction("overview")}">
 
-<span class="nav-icon" aria-hidden="true">⌂</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.7V20a1 1 0 0 0 1 1h4.5v-5.5h3V21H18a1 1 0 0 0 1-1V9.7"/></svg></span>
 
 <span>
 Overview
@@ -1037,7 +1009,7 @@ cursor-pointer
 "
 onclick="${viewAction("inventory")}">
 
-<span class="nav-icon" aria-hidden="true">▣</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg></span>
 
 <span>
 Inventory
@@ -1061,7 +1033,7 @@ ${activeNav === "upload" ? "active" : ""}
 "
 onclick="goUpload()">
 
-<span class="nav-icon" aria-hidden="true">＋</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 8.5v7M8.5 12h7"/></svg></span>
 
 <span>
 Add Vehicle
@@ -1085,7 +1057,7 @@ ${activeNav === "messages" ? "active" : ""}
 "
 onclick="goMessages()">
 
-<span class="nav-icon" aria-hidden="true">✉</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4.5 7.5 7.5 5.5 7.5-5.5"/></svg></span>
 
 <span>
 Messages
@@ -1119,7 +1091,7 @@ cursor-pointer
 "
 onclick="${viewAction("performance")}">
 
-<span class="nav-icon" aria-hidden="true">▲</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3.5 17 5.5-5.5 4 4L20.5 8"/><path d="M14.5 8h6v6"/></svg></span>
 
 <span>
 Performance
@@ -1141,7 +1113,7 @@ transition
 "
 onclick="${viewAction("tradeins")}">
 
-<span class="nav-icon" aria-hidden="true">⇄</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h13l-3-3"/><path d="m20 16-13 0 3 3"/></svg></span>
 
 <span>
 Trade-In Centre
@@ -1199,7 +1171,7 @@ hidden
 style="display:none"
 onclick="${crmAction}">
 
-<span class="nav-icon" aria-hidden="true">◎</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.4"/></svg></span>
 
 <span>
 CRM Leads
@@ -1225,7 +1197,7 @@ transition
 "
 onclick="${vehicleInterestsAction}">
 
-<span class="nav-icon" aria-hidden="true">♡</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.2s-7.2-4.4-9.1-8.9C1.6 8.1 3.7 5 6.9 5c2 0 3.6 1.1 4.4 2.7l.7 1.3.7-1.3C13.5 6.1 15.1 5 17.1 5c3.2 0 5.3 3.1 4 6.3-1.9 4.5-9.1 8.9-9.1 8.9z"/></svg></span>
 
 <span>
 Vehicle Interests
@@ -1250,6 +1222,41 @@ dashboard-sidebar-footer
 mt-6
 pb-6
 ">
+
+<button
+id="editDealershipPageBtn"
+type="button"
+class="dashboard-edit-dealership-btn"
+onclick="navigate('/dashboard/dealership')"
+aria-label="Edit Dealership Page"
+title="Edit Dealership Page"
+hidden
+>
+
+<svg xmlns="http://www.w3.org/2000/svg"
+class="w-3.5 h-3.5 flex-shrink-0"
+fill="none"
+viewBox="0 0 24 24"
+stroke="currentColor"
+aria-hidden="true">
+
+<path stroke-linecap="round"
+stroke-linejoin="round"
+stroke-width="2"
+d="M4 7h16M9 11h6M7 15h10M4 4h16" />
+
+</svg>
+
+<span>
+Edit Dealership Page
+</span>
+
+</button>
+
+<div class="sidebar-foot-meta">
+<span class="sidebar-foot-rule" aria-hidden="true"></span>
+<span class="sidebar-foot-label">Dealer Suite &middot; Helpufin Auto</span>
+</div>
 
 </div>
 
@@ -1474,7 +1481,7 @@ transition
 "
 onclick="${action("finance")}">
 
-<span class="nav-icon" aria-hidden="true">◈</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 3.5h11V20l-2.75-1.8L12 20l-2.75-1.8L6.5 20z"/><path d="M9.5 8h5M9.5 11.5h5"/></svg></span>
 
 <span>
 Finance Applications
@@ -1511,7 +1518,7 @@ transition
 "
 onclick="${action("affordability")}">
 
-<span class="nav-icon" aria-hidden="true">◍</span>
+<span class="nav-icon" aria-hidden="true"><svg class="nav-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="13" rx="2"/><path d="M4 10h16"/><path d="M15.5 14.5h1.8"/></svg></span>
 
 <span>
 Affordability Profile
@@ -16126,15 +16133,16 @@ box.innerHTML = isPrivateSellerOverview ? `
 <div class="dealer-dashboard-overview">
 
 <header class="dealer-overview-welcome">
-  <div class="dealer-overview-brand">
-    <img src="${asset("/assets/logo1.webp")}" alt="Helpufin Auto" class="dealer-overview-logo">
-    <div class="min-w-0">
-      <p class="dealer-overview-eyebrow">Dealership overview</p>
-      <h1>Welcome back, <span>${escapeHtmlAttr(window.__DASHBOARD_DISPLAY_NAME__ || "there")}</span></h1>
-      <p>More Cars. More Choice. <span>Manage your dealership performance and buyer activity.</span></p>
-    </div>
+  <div class="dealer-overview-intro">
+    <p class="dealer-overview-date">${new Date().toLocaleDateString("en-ZA",{ weekday:"long", day:"numeric", month:"long", year:"numeric" })}</p>
+    <p class="dealer-overview-eyebrow">Dealership overview</p>
+    <h1>Welcome back, <span>${escapeHtmlAttr(window.__DASHBOARD_DISPLAY_NAME__ || "there")}</span></h1>
+    <p>More Cars. More Choice. <span>Manage your dealership performance and buyer activity.</span></p>
   </div>
-  <button type="button" class="dealer-overview-primary" onclick="goUpload()">Add a vehicle</button>
+  <div class="dealer-overview-actions">
+    <button type="button" class="dealer-overview-secondary" onclick="navigateDashboardView('crm')">View CRM leads</button>
+    <button type="button" class="dealer-overview-primary" onclick="goUpload()">Add a vehicle</button>
+  </div>
 </header>
 
 <section id="dashboardKpis" class="dealer-overview-kpis" aria-label="Dealership performance">
@@ -16602,50 +16610,23 @@ ${renderDashboardPageHeading("crm")}
 
 <div
 id="crmPipelineCard"
-class="card p-3 sm:p-6">
+class="card p-3 sm:p-6 crm-pipeline-card">
 
-<div class="
-flex
-flex-col
-lg:flex-row
-lg:items-center
-justify-between
-gap-3
-sm:gap-4
-mb-4
-sm:mb-6
-">
+<div class="crm-pipeline-head">
 
-<div>
+<div class="crm-pipeline-title">
 
-<h2 class="
-text-xl
-sm:text-2xl
-font-bold
-tracking-tight
-text-[#0A192F]
-">
-CRM Lead Pipeline
-<span
-id="crmLeadCount"
-class="
-text-base
-font-semibold
-text-gray-400
-">
-(0)
-</span>
+<h2 class="crm-pipeline-heading">CRM Lead Pipeline
+<span id="crmLeadCount" class="crm-pipeline-count">(0)</span>
 </h2>
 
-<p class="text-sm text-gray-500 mt-1">
+<p class="crm-pipeline-sub">
 Manage leads, follow ups, notes and customer activity.
 </p>
 
 </div>
 
-<div class="flex flex-col gap-3">
-
-<div id="crmSearchRow" class="flex gap-2">
+<div id="crmSearchRow" class="crm-pipeline-search">
 
 <input
 id="crmLeadSearch"
@@ -16653,7 +16634,6 @@ type="text"
 placeholder="Search leads..."
 class="
 dashboard-search-input
-min-w-[260px]
 "
 />
 
@@ -16665,48 +16645,52 @@ Refresh
 
 </div>
 
-<div id="crmFilterRow" class="flex flex-wrap gap-2">
+</div>
+
+<div id="crmFilterRow" class="crm-stage-rail">
 
 <button
 onclick="setCRMFilter('all')"
-class="btn btn-dark">
-All <span id="crmAllFilterCount" class="crm-filter-count ml-1 opacity-80">0</span>
+class="crm-stage-btn btn btn-dark">
+<span class="crm-stage-label">All</span>
+<span id="crmAllFilterCount" class="crm-filter-count">0</span>
 </button>
 
 <button
 onclick="setCRMFilter('new')"
-class="btn btn-dark">
-New <span id="crmNewFilterCount" class="crm-filter-count ml-1 opacity-80">0</span>
+class="crm-stage-btn btn btn-dark">
+<span class="crm-stage-label">New</span>
+<span id="crmNewFilterCount" class="crm-filter-count">0</span>
 </button>
 
 <button
 onclick="setCRMFilter('contacted')"
-class="btn btn-dark">
-Contacted <span id="crmContactedFilterCount" class="crm-filter-count ml-1 opacity-80">0</span>
+class="crm-stage-btn btn btn-dark">
+<span class="crm-stage-label">Contacted</span>
+<span id="crmContactedFilterCount" class="crm-filter-count">0</span>
 </button>
 
 <button
 onclick="setCRMFilter('interested')"
-class="btn btn-dark">
-Interested <span id="crmInterestedFilterCount" class="crm-filter-count ml-1 opacity-80">0</span>
-
+class="crm-stage-btn btn btn-dark">
+<span class="crm-stage-label">Interested</span>
+<span id="crmInterestedFilterCount" class="crm-filter-count">0</span>
 </button>
 
 <button
 onclick="setCRMFilter('negotiating')"
-class="btn btn-dark">
-Negotiating <span id="crmNegotiatingFilterCount" class="crm-filter-count ml-1 opacity-80">0</span>
+class="crm-stage-btn btn btn-dark">
+<span class="crm-stage-label">Negotiating</span>
+<span id="crmNegotiatingFilterCount" class="crm-filter-count">0</span>
 </button>
 
 <button
 onclick="setCRMFilter('closed')"
-class="btn btn-dark">
-Closed <span id="crmClosedFilterCount" class="crm-filter-count ml-1 opacity-80">0</span>
+class="crm-stage-btn btn btn-dark">
+<span class="crm-stage-label">Closed</span>
+<span id="crmClosedFilterCount" class="crm-filter-count">0</span>
 </button>
 
-</div>
-
-</div>
 </div>
 
 <div class="crm-lead-view-toolbar">
