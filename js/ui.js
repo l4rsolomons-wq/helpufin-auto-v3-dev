@@ -1,88 +1,61 @@
 function positionToasts(){
-  let offset = window.innerWidth <= 480 ? 16 : 24;
-  const boxes = Array.from(document.querySelectorAll('.toast:not(.toast-hufa-success)'));
+  const offset = window.innerWidth <= 480 ? 12 : 24;
+  const boxes = Array.from(document.querySelectorAll('.toast'));
   boxes.reverse().forEach(box=>{
     box.style.bottom = `${offset}px`;
     offset += box.offsetHeight + 10;
   });
 }
 
-function existingToast(key){
-  return Array.from(document.querySelectorAll('.toast[data-hufa-toast-key]'))
-    .find(box=>box.dataset.hufaToastKey === key && box.dataset.dismissed !== 'true');
+/* Presentation-only HTML escaping for shared feedback components */
+function escapeUiText(value){
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
+
+const TONE_ICONS = {
+  success: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>',
+  error: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5"/><path d="M12 16.2h.01"/></svg>',
+  warning: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4.5"/><path d="M12 17h.01"/><path d="M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>'
+};
 
 export function toast(msg){
 const key = `message:${String(msg)}`;
 const existing = existingToast(key);
 if(existing) return existing;
+const tone = /failed|could not|couldn't|error|something went wrong|not found|unavailable|cannot|not allowed/i.test(String(msg)) ? 'error' : /please|only|limited|login|sign in/i.test(String(msg)) ? 'warning' : 'success';
 const box = document.createElement("div");
 box.className = "toast";
 box.dataset.hufaToastKey = key;
-box.dataset.tone = /failed|could not|couldn't|error|something went wrong|not found|unavailable|cannot|not allowed/i.test(String(msg)) ? 'error' : /please|only|limited|login|sign in/i.test(String(msg)) ? 'warning' : 'success';
+box.dataset.tone = tone;
 box.setAttribute("role", "status");
 box.setAttribute("aria-live", "polite");
 box.setAttribute("aria-atomic", "true");
 
 box.innerHTML = `
-
-<div
-style="
-display:flex;
-align-items:center;
-gap:12px;
-"
->
-
-<div
-style="
-width:42px;
-height:42px;
-border-radius:9999px;
-background:rgba(255,255,255,.25);
-display:flex;
-align-items:center;
-justify-content:center;
-flex-shrink:0;
-box-shadow:0 4px 12px rgba(0,0,0,.12);
-"
->
-
-<svg
-width="22"
-height="22"
-viewBox="0 0 24 24"
-fill="none"
-stroke="currentColor"
-stroke-width="3"
-style="color:white;"
-aria-hidden="true"
->
-<path
-stroke-linecap="round"
-stroke-linejoin="round"
-d="${box.dataset.tone === 'success' ? 'M5 13l4 4L19 7' : 'M12 8v5m0 3h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z'}"
-/>
-</svg>
-
+<div class="hufa-toast-inner">
+  <span class="hufa-toast-icon" aria-hidden="true">${TONE_ICONS[tone] || TONE_ICONS.info}</span>
+  <div class="hufa-toast-copy">${escapeUiText(msg)}</div>
+  <button type="button" class="hufa-toast-close" aria-label="Dismiss notification">&times;</button>
 </div>
-
-<div
-style="
-font-size:16px;
-font-weight:800;
-line-height:1.3;
-color:white;
-"
->
-${msg}
-</div>
-
-</div>
-
 `;
 
 document.body.appendChild(box);
+const dismiss = () => {
+  if(box.dataset.dismissed) return;
+  box.dataset.dismissed = 'true';
+  box.classList.remove("show");
+  setTimeout(()=>{
+    box.remove();
+    positionToasts();
+  },300);
+};
+box.querySelector('.hufa-toast-close').addEventListener('click', dismiss);
 positionToasts();
 
 requestAnimationFrame(()=>{
@@ -91,16 +64,7 @@ box.classList.add("show");
 
 });
 
-setTimeout(()=>{
-box.dataset.dismissed = 'true';
-box.classList.remove("show");
-
-setTimeout(()=>{
-box.remove();
-positionToasts();
-},300);
-
-},5500);
+setTimeout(()=>dismiss,5500);
 return box;
 }
 
@@ -140,7 +104,10 @@ export function toastSuccess(title, description){
     if(box.dataset.dismissed) return;
     box.dataset.dismissed = "true";
     box.classList.remove("show");
-    setTimeout(() => box.remove(), 320);
+    setTimeout(() => {
+      box.remove();
+      positionToasts();
+    }, 320);
   };
   close.addEventListener("click", dismiss);
   requestAnimationFrame(() => box.classList.add("show"));
@@ -226,6 +193,72 @@ export function closeModal(){
   document.body.classList.remove("hufa-modal-open");
   if(modalReturnFocus?.isConnected) modalReturnFocus.focus({preventScroll:true});
   modalReturnFocus = null;
+  modal.dispatchEvent(new CustomEvent("hufaModalClosed"));
+}
+
+/* ========================== */
+/* 🔥 CONFIRMATION DIALOG
+   Shared promise-based confirm for destructive or consequential
+   actions. Presentation only — callers keep full control of what
+   happens after the user chooses. */
+/* ========================== */
+
+export function confirmDialog({ title = "Are you sure?", message = "", confirmLabel = "Confirm", cancelLabel = "Cancel", tone = "danger" } = {}){
+
+  return new Promise((resolve)=>{
+    let settled = false;
+    const finish = (value)=>{
+      if(settled) return;
+      settled = true;
+      modal?.removeEventListener("hufaModalClosed", onClose);
+      resolve(value);
+    };
+    const modal = document.getElementById("modal");
+    const onClose = ()=>finish(false);
+
+    const icon = tone === "danger"
+      ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 9v4.5"/><path d="M12 17h.01"/><path d="M10.3 3.9 2.8 17a2 2 0 0 0 1.7 3h15a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>'
+      : TONE_ICONS.info;
+
+    showModal(`
+      <div class="modal-box" style="max-width:420px;">
+        <div class="hufa-confirm-icon" aria-hidden="true">${icon}</div>
+        <h2 id="hufaConfirmTitle" class="hufa-confirm-title">${escapeUiText(title)}</h2>
+        <p class="hufa-confirm-message">${escapeUiText(message)}</p>
+        <div class="hufa-confirm-actions">
+          <button id="hufaConfirmCancel" type="button" class="btn btn-clean w-full">${escapeUiText(cancelLabel)}</button>
+          <button id="hufaConfirmOk" type="button" class="btn ${tone === 'danger' ? 'hufa-btn-danger' : 'btn-gold'} w-full">${escapeUiText(confirmLabel)}</button>
+        </div>
+      </div>
+    `);
+
+    const live = document.getElementById("modal");
+    live?.addEventListener("hufaModalClosed", onClose, { once:true });
+
+    document.getElementById("hufaConfirmOk")?.addEventListener("click", ()=>{ closeModal(); finish(true); });
+    document.getElementById("hufaConfirmCancel")?.addEventListener("click", ()=>{ closeModal(); finish(false); });
+  });
+
+}
+
+/* ========================== */
+/* 🔥 BUTTON LOADING STATE
+   Shared spinner state for form submissions and slow actions.
+   Presentation only — callers decide when to start/stop. */
+/* ========================== */
+
+export function setButtonLoading(button, loading){
+  if(!button) return;
+  if(loading){
+    if(!button.dataset.hufaBtnLabel) button.dataset.hufaBtnLabel = button.innerHTML;
+    button.classList.add("hufa-btn-loading");
+    button.setAttribute("aria-busy", "true");
+    button.disabled = true;
+  }else{
+    button.classList.remove("hufa-btn-loading");
+    button.removeAttribute("aria-busy");
+    button.disabled = false;
+  }
 }
 
 /* ========================== */
@@ -256,16 +289,9 @@ showModal(`
 <div class="modal-box text-center space-y-3" style="max-width:420px;">
 
   <div
-  style="
-  width:56px;
-  height:56px;
-  margin:0 auto;
-  border-radius:9999px;
-  background:rgba(0,91,191,.08);
-  display:flex;
-  align-items:center;
-  justify-content:center;
-  "
+  class="hufa-confirm-icon"
+  style="background:var(--hufa-blue-tint);color:var(--hufa-blue-deep);"
+  aria-hidden="true"
   >
 
     <svg
@@ -273,7 +299,7 @@ showModal(`
     height="26"
     viewBox="0 0 24 24"
     fill="none"
-    stroke="#005BBF"
+    stroke="currentColor"
     stroke-width="2"
     stroke-linecap="round"
     stroke-linejoin="round"
@@ -284,16 +310,16 @@ showModal(`
 
   </div>
 
-  <h2 class="text-xl font-bold text-[#08111F]">
+  <h2 id="hufaGuestLimitTitle" class="hufa-confirm-title">
     ${title}
   </h2>
 
-  <p class="text-sm text-slate-500" style="line-height:1.6;">
+  <p class="hufa-confirm-message">
     You can ${verb} up to ${limit} vehicles as a guest.
     Sign in or create a free account to ${verb} more vehicles.
   </p>
 
-  <div class="flex flex-col gap-2 pt-1">
+  <div class="hufa-confirm-actions">
 
     <button
       id="guestLimitSignIn"
@@ -314,7 +340,7 @@ showModal(`
     <button
       id="guestLimitCancel"
       type="button"
-      class="w-full h-11 rounded-[12px] border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 transition-all"
+      class="btn btn-clean w-full"
     >
       Cancel
     </button>
@@ -372,17 +398,20 @@ export function skeleton(n = 6){
 
   for(let i = 0; i < n; i++){
     html += `
-      <div class="
-skeleton-card
-animate-pulse
-rounded-[28px]
-h-[320px]
-w-full
-bg-[linear-gradient(90deg,#F1F5F9_25%,#FFFFFF_50%,#F1F5F9_75%)]
-border
-border-white/60
-shadow-[0_12px_40px_rgba(15,23,42,0.04)]
-"></div>
+      <div class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-image hufa-skeleton-media"></div>
+        <div class="hufa-skeleton-body">
+          <div class="skeleton-shimmer h-4 w-3/4 rounded-md"></div>
+          <div class="skeleton-shimmer h-5 w-1/2 rounded-md"></div>
+          <div class="skeleton-shimmer h-3 w-2/3 rounded"></div>
+          <div class="hufa-skeleton-specs">
+            <div class="skeleton-shimmer h-12 rounded-lg"></div>
+            <div class="skeleton-shimmer h-12 rounded-lg"></div>
+            <div class="skeleton-shimmer h-12 rounded-lg"></div>
+          </div>
+          <div class="hufa-skeleton-cta skeleton-shimmer"></div>
+        </div>
+      </div>
     `;
   }
 
@@ -406,6 +435,8 @@ html+=`
 <button
 class="pageBtn ${i===page ? 'active' : ''}"
 data-page="${i}"
+${i===page ? 'aria-current="page"' : ''}
+aria-label="Go to page ${i}"
 >
 ${i}
 </button>
@@ -489,7 +520,10 @@ export function openImage(src){
     <div class="modal-box">
       <h2 class="sr-only">Image viewer</h2>
       <img src="${src}" class="max-w-full" alt="Vehicle image">
-      <button id="hufa-image-modal-close" type="button" class="btn btn-dark mt-4 w-full">Close</button>
+      <div class="hufa-image-caption">
+        <p>Vehicle gallery image</p>
+        <button id="hufa-image-modal-close" type="button" class="btn btn-dark">Close</button>
+      </div>
     </div>
   `);
   document.getElementById('hufa-image-modal-close')?.addEventListener('click', closeModal);

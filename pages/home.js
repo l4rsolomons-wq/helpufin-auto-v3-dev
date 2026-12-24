@@ -34,24 +34,17 @@ to-white
 
 <style>
 /* ============================================================
-   HOME PAGE UX — RESPONSIVE PRESENTATION REFINEMENT
-   Presentation-only. No data / auth / search / logic changes.
-   Strictly scoped to the homepage elements (.home-*, #recommended,
-   #featuredSlider, featured-spotlight-card) so unrelated pages are
-   never affected.
-   This block is rendered inside the page DOM, AFTER the global
-   stylesheet, so these !important refinements intentionally
-   refine the existing .home-* baselines in css/styles.css.
+   HUFA REDESIGN — HOMEPAGE PRESENTATION LAYER
+   Geometry + section rhythm only. Tokens, controls, cards and
+   shared chrome live in css/design-system.css (global layer).
+   Presentation only: no data / auth / search behaviour changes.
    ============================================================ */
 
-/* ---------- SHARED — never overflow the viewport ---------- */
+/* ---------- Search overlay + suggestions geometry ---------- */
 #recommended,
 #featuredShowcase{ min-width:0; }
 #recommended{ width:100% !important; }
 .home-page-shell{ overflow-x:clip; }
-
-/* Let autocomplete escape the hero/search surfaces and paint over the
-   following homepage sections. The suggestion list itself owns scrolling. */
 .home-hero-section{
   overflow:visible !important;
   position:relative !important;
@@ -60,6 +53,7 @@ to-white
 .home-search-wrap{
   position:relative !important;
   z-index:81 !important;
+  max-width:880px !important;
 }
 .home-search-wrap > .bg-white{ overflow:visible !important; }
 .home-search-anchor{
@@ -68,7 +62,7 @@ to-white
 }
 .home-search-anchor #suggestions{
   position:absolute !important;
-  top:calc(100% + 4px) !important;
+  top:calc(100% + 6px) !important;
   bottom:auto;
   left:0;
   right:0;
@@ -79,546 +73,65 @@ to-white
   overflow-y:auto !important;
   overscroll-behavior:contain;
   -webkit-overflow-scrolling:touch;
+  border-radius:14px !important;
+  box-shadow:0 14px 34px rgba(16,30,51,.14) !important;
 }
 .home-search-anchor.suggestions-above #suggestions{
   top:auto !important;
-  bottom:calc(100% + 4px) !important;
+  bottom:calc(100% + 6px) !important;
 }
 
-/* ------------------------------------------------------------
-   SHARED HOMEPAGE SECTION-HEADING SYSTEM
-   One pattern for Browse By / Featured / Recommended (and any
-   equivalent homepage section): eyebrow + title + subheading.
-   These class rules are authoritative (this block renders after
-   the global stylesheet and Tailwind), so every section shares
-   identical typography instead of per-section one-offs.
-   ------------------------------------------------------------ */
+/* ---------- Shared section heading system ---------- */
 .home-sec-head{ min-width:0; }
 .home-sec-eyebrow{
   display:block;
   font-size:11px;
   font-weight:800;
-  letter-spacing:.28em;
+  letter-spacing:.26em;
   text-transform:uppercase;
-  color:#E48A2F;
-  margin-bottom:6px;
+  color:#A95112;
+  margin-bottom:8px;
 }
 .home-sec-title{
-  font-size:30px;
+  font-size:clamp(22px, 2.6vw, 30px);
   font-weight:900;
-  letter-spacing:-0.04em;
-  line-height:1.1;
-  color:#081120;
+  letter-spacing:-0.035em;
+  line-height:1.12;
+  color:#08111F;
 }
 .home-sec-sub{
   margin-top:6px;
-  font-size:13px;
+  font-size:13.5px;
   line-height:1.55;
-  color:#64748B;
+  color:#47596F;
 }
 
-/* ---------- MOBILE  ≤767px — compact headings + section rhythm ---------- */
-@media (max-width:767px){
-  .home-sec-head{ margin-bottom:14px !important; }
-  .home-sec-eyebrow{ font-size:10px !important; margin-bottom:4px !important; }
-  .home-sec-title{ font-size:23px !important; line-height:1.12 !important; }
-  .home-sec-sub{ font-size:12.5px !important; margin-top:5px !important; }
-
-  /* The featured header wrapper must not add spacing on top of the
-     shared heading system (its inner .home-sec-head owns it). */
-  .home-featured-header{ margin-bottom:0 !important; }
-
-  /* Deliberate, consistent section separation:
-     Browse By → Featured Vehicles → Recommended For You. */
-  .home-browse-section{ padding-bottom:22px !important; }
-  .home-featured-section{ padding-top:0 !important; padding-bottom:18px !important; }
-  .home-recommended-section{ padding-top:0 !important; padding-bottom:18px !important; }
-}
-@media (min-width:415px) and (max-width:767px){
-  .home-sec-title{ font-size:24px !important; }
-}
-@media (max-width:420px){
-  .home-sec-title{ font-size:21px !important; }
-}
-
-/* ---------- DESKTOP  ≥1025px ---------- */
+/* ---------- Hero ---------- */
+.home-hero-grid{ min-height:330px !important; }
 @media (min-width:1025px){
-
-  /* Reduce excessive hero whitespace; keep the hero prominent. */
-  .home-hero-section{ padding-bottom:0 !important; }
-  .home-hero-grid{ min-height:300px !important; }
-
-  /* Browse-by row: tighten its gap and bottom spacing. */
-  .home-browse-section{ margin-top:2px !important; padding-bottom:4px !important; }
-
-  /* Featured: a premium, compact marketplace block. */
-  .home-featured-section{ padding-top:0 !important; padding-bottom:16px !important; }
-  .home-featured-header{ margin-bottom:12px !important; }
-
-  /* Recommended: tighter header + tightly packed row. */
-  .home-recommended-section{ padding-top:0 !important; padding-bottom:16px !important; }
-  .home-recommended-header{ margin-bottom:12px !important; }
-
-  /* Trust bar: compact but polished. */
-  .home-trust-section{ padding-bottom:16px !important; }
-  .home-trust-inner{ padding-top:20px !important; padding-bottom:20px !important; }
-
-  /* Recommended vehicle cards — dense, premium, even column height.
-     Scoped to #recommended so Browse/Saved/Compare cards are untouched. */
-  #recommended .vehicle-card > div:first-child{ height:120px !important; max-width:240px !important; width:100%; margin:0 auto !important; }
-  #recommended .vehicle-card-body{ padding:10px 10px 12px !important; min-width:0; }
-  #recommended .vehicle-card-body > div:first-child{ min-height:24px !important; font-size:14px !important; line-height:1.28 !important; }
-  #recommended .text-base.font-bold{ font-size:16px !important; }
-  #recommended .vehicle-meta{ font-size:11px !important; margin-top:5px !important; gap:6px !important; }
-  #recommended .vehicle-meta .vehicle-dot{ width:3px !important; height:3px !important; }
-  #recommended .grid[class*="grid-cols-3"] > div{ padding:6px 4px !important; }
-  #recommended .grid[class*="grid-cols-3"] > div > div.text-slate-500{ font-size:8px !important; }
-  #recommended .grid[class*="grid-cols-3"] > div > div.font-semibold{ font-size:10px !important; }
-  #recommended .border-t.border-slate-100{ margin-top:6px !important; padding-top:6px !important; }
-  #recommended .vehicle-card-body > div[class*="mt-auto"]{ padding-top:8px !important; }
-  #recommended button.w-full.h-10{ height:34px !important; font-size:12px !important; border-radius:10px !important; }
+  .home-hero-grid{ min-height:370px !important; }
+  .home-browse-section{ padding-bottom:10px !important; }
+  .home-featured-section{ padding-bottom:18px !important; }
+  .home-recommended-section{ padding-bottom:18px !important; }
+  .home-trust-inner{ padding-top:22px !important; padding-bottom:22px !important; }
 }
-
-/* ---------- TABLET  768–1024px ---------- */
-@media (min-width:768px) and (max-width:1024px){
-
-  .home-hero-section{ padding-bottom:0 !important; }
-  .home-browse-section{ margin-top:0 !important; padding-bottom:4px !important; }
-  .home-featured-section{ padding-top:0 !important; padding-bottom:12px !important; }
-  .home-featured-header{ margin-bottom:12px !important; }
-  .home-recommended-section{ padding-top:0 !important; padding-bottom:12px !important; }
-  .home-recommended-header{ margin-bottom:10px !important; }
-  .home-trust-section{ padding-bottom:12px !important; }
-
-  /* 2-column cards — avoid awkward tall expansion on wide tablet rows. */
-  #recommended .vehicle-card > div:first-child{ height:140px !important; max-width:240px !important; width:100%; margin:0 auto !important; }
-  #recommended .vehicle-card-body{ padding:12px !important; min-width:0; }
-  #recommended .vehicle-card-body > div:first-child{ min-height:26px !important; font-size:14px !important; line-height:1.28 !important; }
-  #recommended .text-base.font-bold{ font-size:16px !important; }
-  #recommended .vehicle-meta{ font-size:11px !important; margin-top:5px !important; gap:6px !important; }
-  #recommended .vehicle-meta .vehicle-dot{ width:3px !important; height:3px !important; }
-}
-
-/* ---------- MOBILE  ≤767px ---------- */
-@media (max-width:767px){
-
-  /* Slightly shorter featured spotlight image keeps more above the fold. */
-
-  /* Tighter row rhythm so more useful content is visible. */
-  .home-browse-section{ margin-top:0 !important; padding-bottom:2px !important; }
-  .home-featured-section{ padding-top:0 !important; }
-  .home-featured-header{ margin-bottom:10px !important; }
-  .home-trust-section{ padding-bottom:8px !important; }
-
-  /* Comfortable touch target for the primary View Vehicle action. */
-  #recommended button.w-full.h-10{ height:40px !important; }
-}
-
-/* ---------- NARROW MOBILE  ≤420px ---------- */
-@media (max-width:420px){
-
-  /* Guarantee the marketplace rows never force horizontal scroll. */
-  #recommended,
-  #featuredShowcase{ min-width:0 !important; }
-  #recommended{ overflow:hidden !important; }
-  #recommended .vehicle-card{ min-width:0 !important; max-width:100% !important; }
-
-  /* Keep the trust grid readable instead of cramped. */
-  .home-trust-grid{ gap:10px !important; }
-
-  /* Headings + Recommended grid/image sizing are governed by the
-     shared .home-sec-* heading system and the Recommended grid block. */
-}
-
-/* ============================================================
-   PHASE 1 — MOBILE FOUNDATION (mobile-only refinement)
-   Presentation only. No JS / data / auth / search changes.
-   Scoped to homepage classes/ids. Desktop (≥768px) untouched.
-   ============================================================ */
-
-/* ---------- HERO — shorter, cropped, non-dominant ---------- */
 @media (max-width:767px){
   .home-hero-grid{ min-height:0 !important; }
-  .home-hero-left{ padding-top:16px !important; padding-bottom:4px !important; }
+  .home-hero-left{ padding-top:18px !important; padding-bottom:6px !important; }
   .home-hero-left h1{
-    font-size:34px !important;
-    line-height:1.05 !important;
-    letter-spacing:-0.035em !important;
-  }
-  .home-hero-left p{
-    font-size:13px !important;
-    margin-top:6px !important;
-    line-height:1.45 !important;
-  }
-  .home-hero-media{ min-height:150px !important; max-height:176px !important; }
-  .home-search-wrap{ margin-top:8px !important; padding:0 12px !important; }
-}
-
-/* ---------- NARROW MOBILE HERO ---------- */
-@media (max-width:420px){
-  .home-hero-left h1{ font-size:32px !important; }
-  .home-hero-media{ min-height:136px !important; max-height:156px !important; }
-}
-
-/* ---------- SEARCH — one row + horizontally scrollable chips ---------- */
-.home-search-wrap #homeFilterCapsules{
-  display:flex !important;
-  flex-wrap:nowrap !important;
-  overflow:visible !important;
-  max-width:100% !important;
-  min-width:0 !important;
-}
-.home-search-wrap #homeFilterCapsules .home-filter-capsule-rail{
-  flex:1 1 0% !important;
-  min-width:0 !important;
-  overflow-x:auto !important;
-  overflow-y:hidden !important;
-  -webkit-overflow-scrolling:touch !important;
-  scrollbar-width:none !important;
-}
-.home-search-wrap #homeFilterCapsules .home-filter-capsule-rail::-webkit-scrollbar{display:none !important}
-.home-search-wrap #homeFilterCapsules .home-filter-capsule-rail .hfc-btn{
-  flex:0 0 auto !important;
-  white-space:nowrap !important;
-}
-.home-search-wrap #homeFilterCapsules #hfcViewMore{
-  flex:0 0 auto !important;
-  gap:4px !important;
-  padding-left:9px !important;
-  padding-right:9px !important;
-  white-space:nowrap !important;
-}
-
-@media (max-width:1024px){
-  .home-search-wrap #homeFilterCapsules{padding-bottom:2px !important;margin-top:8px !important}
-}
-
-/* ---------- BROWSE BY BRANDS — compact tiles, less whitespace ---------- */
-@media (max-width:767px){
-  .home-browse-section{ margin-top:0 !important; padding-top:0 !important; }
-  .home-browse-left{ padding:10px 14px !important; }
-  .home-browse-left p{ margin-top:2px !important; }
-  #brandCarousel > div,
-  #typeCarousel > div{
-    height:62px !important;
-    padding:6px !important;
-  }
-  #brandCarousel > div > div[class*="w-[32px]"],
-  #typeCarousel > div > div[class*="w-[32px]"]{
-    width:26px !important;
-    height:26px !important;
-  }
-  #brandCarousel > div img,
-  #typeCarousel > div img{ width:24px !important; height:24px !important; }
-  #brandCarousel > div h3,
-  #typeCarousel > div h3{ font-size:10px !important; margin-top:2px !important; }
-  #brandPagination{ margin-top:2px !important; }
-  #brandPrev, #brandNext, #typePrev, #typeNext{ width:28px !important; height:28px !important; }
-  .home-browse-grid > div[class*="pl-"][class*="pr-"]{ padding-left:10px !important; padding-right:10px !important; }
-}
-
-/* ---------- SECTION RHYTHM — continuous premium feed ---------- */
-@media (max-width:767px){
-  .home-trust-inner{ padding:18px 14px !important; }
-  .home-trust-grid{ gap:12px !important; }
-}
-
-/* ============================================================
-   PHASE 2 — MOBILE VEHICLE EXPERIENCE (Featured + Recommended)
-   Presentation only. Mobile-only. Desktop (≥1025px) uses its own
-   lg: styles and is intentionally untouched.
-   No data / query / logic changes — only how the returned cars
-   are presented on a phone.
-   ============================================================ */
-
-/* ---------- FEATURED — compact premium mobile card ---------- */
-@media (max-width:767px){
-
-  #featuredShowcase .featured-spotlight-card{
-    border-radius:14px !important;
-    border:1px solid rgba(226,232,240,1) !important;
-    box-shadow:0 4px 16px rgba(15,23,42,0.05) !important;
-  }
-
-  /* Full-bleed image area keeps a consistent ratio without padded gutters. */
-  #featuredShowcase .featured-spotlight-card > div:first-child{
-    height:auto !important;
-    width:100% !important;
-    aspect-ratio:16 / 9 !important;
-    background:#eff6ff !important;
-    padding:8px !important;
-    box-sizing:border-box !important;
-  }
-  #featuredShowcase .featured-spotlight-card > div:first-child img{
-    object-fit:contain !important;
-    object-position:center center !important;
-    width:100% !important;
-    height:100% !important;
-  }
-
-  /* Compact content padding */
-  #featuredShowcase .huafa-featured-slide-body{
-    padding:13px 14px 14px !important;
-    gap:0 !important;
-    min-width:0 !important;
-  }
-
-  /* Compact Featured badge */
-  #featuredShowcase .huafa-featured-slide-body > div:first-child{
-    padding:3px 9px !important;
-    font-size:9px !important;
-    border-radius:999px !important;
-  }
-  #featuredShowcase .huafa-featured-slide-body > div:first-child span{
-    width:5px !important;
-    height:5px !important;
-  }
-
-  /* Vehicle name — compact, controlled wrap */
-  #featuredShowcase .huafa-featured-slide-body h2{
-    font-size:18px !important;
-    line-height:1.2 !important;
+    font-size:31px !important;
+    line-height:1.06 !important;
     letter-spacing:-0.03em !important;
-    margin-top:8px !important;
-    overflow-wrap:anywhere !important;
   }
-
-  /* Metadata (year • mileage • body • fuel) */
-  #featuredShowcase .huafa-featured-slide-body > div:nth-child(3){
-    font-size:12px !important;
-    margin-top:6px !important;
-    gap:5px !important;
-    column-gap:8px !important;
-  }
-
-  /* Price — prominent but not oversized */
-  #featuredShowcase .text-[22px]{
-    font-size:20px !important;
-    letter-spacing:-0.01em !important;
-  }
-  #featuredShowcase .text-[22px] + div{
-    font-size:11px !important;
-  }
-
-  /* Dealer / seller — compact (dealer row is uniquely a .mt-2 inline-flex
-     direct child; the Featured badge is the :first-child and stays apart) */
-  #featuredShowcase .huafa-featured-slide-body > div.inline-flex.mt-2{
-    margin-top:8px !important;
-    gap:6px !important;
-  }
-  #featuredShowcase .huafa-featured-slide-body > div.inline-flex.mt-2 span{
-    font-size:12px !important;
-  }
-
-  /* Primary View + secondary controls: comfortable, not cramped.
-     View spans the full width; Save + Compare sit in a row below. */
-  #featuredShowcase .huafa-featured-slide-body .grid{
-    grid-template-columns:repeat(2,minmax(0,1fr)) !important;
-    gap:8px !important;
-    margin-top:10px !important;
-  }
-  #featuredShowcase .huafa-featured-slide-body .grid button:first-child{
-    grid-column:1 / -1 !important;
-    width:100% !important;
-    min-height:44px !important;
-    height:auto !important;
-    border-radius:12px !important;
-    font-size:14px !important;
-  }
-  #featuredShowcase button[data-home-save],
-  #featuredShowcase label:has(> input[data-compare]){
-    width:100% !important;
-    min-width:0 !important;
-    min-height:44px !important;
-    height:auto !important;
-    border-radius:12px !important;
-    flex-shrink:0 !important;
-    gap:6px !important;
-    padding:0 8px !important;
-    white-space:nowrap !important;
-  }
-  #featuredShowcase button[data-home-save] svg{
-    width:18px !important;
-    height:18px !important;
-  }
-  #featuredShowcase label:has(> input[data-compare]) svg{
-    width:18px !important;
-    height:18px !important;
-  }
+  .home-sec-head{ margin-bottom:14px !important; }
+  .home-sec-title{ font-size:22px !important; }
+  .home-browse-section{ padding-bottom:14px !important; }
+  .home-featured-section{ padding-bottom:14px !important; }
+  .home-recommended-section{ padding-bottom:14px !important; }
 }
 
-/* ---------- TABLET image presentation ---------- */
-@media (min-width:768px) and (max-width:1023px){
-  #featuredShowcase .featured-spotlight-card > div:first-child{
-    height:auto !important;
-    width:100% !important;
-    aspect-ratio:16 / 9 !important;
-    background:#eff6ff !important;
-    padding:0 !important;
-    box-sizing:border-box !important;
-  }
-  #featuredShowcase .featured-spotlight-card > div:first-child img{
-    object-fit:cover !important;
-    object-position:center center !important;
-    width:100% !important;
-    height:100% !important;
-  }
-}
-
-/* Desktop image panel remains beside the vehicle details, with no gutters. */
-@media (min-width:1024px){
-  #featuredShowcase .featured-spotlight-card > div:first-child{
-    padding:0 !important;
-    background:#eff6ff !important;
-  }
-  #featuredShowcase .featured-spotlight-card > div:first-child img{
-    object-fit:cover !important;
-    object-position:center center !important;
-  }
-}
-
-/* ---------- RECOMMENDED — premium polish only ---------- */
-/*
-   The mobile card internals (2-column grid, contained images,
-   compact padding/type, spec grid, badges, location + View CTA)
-   are owned by the "RECOMMENDED FOR YOU — GRID RESTORATION & MOBILE
-   FIT" block below, so there is exactly one authoritative rule set.
-   This block only adds premium card polish.
-*/
+/* ---------- Search card + mobile search geometry ---------- */
 @media (max-width:767px){
-
-  #recommended .vehicle-card{
-    border-radius:14px !important;
-    border-color:rgba(226,232,240,1) !important;
-    box-shadow:0 2px 10px rgba(15,23,42,0.05) !important;
-  }
-}
-
-/* ============================================================
-   PHASE 4 (CORRECTED) — AMBIENT HUFA BACKGROUND WASH
-   The orange (#E48A2F) + exact mobile-menu blue (#3B82F6)
-   treatment lives ONLY in the soft background wash BEHIND the
-   search and Browse sections. The modules themselves stay
-   clean white/premium. No coloured controls, tiles or hovers.
-   ============================================================ */
-
-/* Ambient wash behind the hero + search module area */
-.home-hero-section{
-  background-image:
-    radial-gradient(60% 90% at 18% 0%, rgba(228,138,47,0.07), transparent 60%),
-    radial-gradient(55% 85% at 85% 70%, rgba(59,130,246,0.06), transparent 62%) !important;
-}
-
-/* Search module — restored clean premium surface */
-.home-search-wrap > .bg-white{
-  background:#ffffff !important;
-  border:1px solid rgba(226,232,240,1) !important;
-  border-radius:14px !important;
-  box-shadow:0 4px 16px rgba(15,23,42,0.06) !important;
-  backdrop-filter:none !important;
-  -webkit-backdrop-filter:none !important;
-}
-
-/* Quick actions: clean, integrated, neutral hover.
-   Destinations and behaviour unchanged. */
-.home-quick-actions{
-  background:#ffffff !important;
-  border-top:1px solid rgba(241,245,249,1) !important;
-}
-.home-quick-actions > div:hover{
-  background:rgba(15,23,42,0.025) !important;
-}
-.home-quick-actions > div:last-child{
-  border-right:none !important;
-}
-
-/* Browse By Brands section — light-blue automotive showroom wallpaper */
-.home-browse-section{
-  background-color:transparent !important;
-  background-position:center !important;
-  background-size:cover !important;
-  background-repeat:no-repeat !important;
-}
-
-/* Browse container — clean white module (no glass blocks) */
-.home-browse-section > .bg-white{
-  background:#ffffff !important;
-  border:1px solid rgba(226,232,240,1) !important;
-  border-radius:14px !important;
-  box-shadow:0 4px 16px rgba(15,23,42,0.05) !important;
-  backdrop-filter:none !important;
-  -webkit-backdrop-filter:none !important;
-}
-.home-browse-left{
-  background:transparent !important;
-}
-
-/* Brand hover: restrained + never clipped. The .carousel-clip
-   viewport keeps vertical breathing room so the lift/shadow is
-   fully visible; horizontal carousel clipping is untouched. */
-.carousel-clip{
-  padding-top:8px !important;
-  padding-bottom:8px !important;
-}
-@media (hover:hover){
-  .home-browse-section #brandCarousel > div:hover,
-  .home-browse-section #typeCarousel > div:hover{
-    transform:translateY(-2px) !important;
-    box-shadow:0 10px 22px rgba(15,23,42,0.08) !important;
-  }
-}
-
-/* ============================================================
-   PHASE 1 — RESPONSIVE HERO + SEARCH FOUNDATION
-   Scoped to the homepage. Keeps the existing desktop composition
-   and search/filter behavior intact.
-   ============================================================ */
-@media (max-width:1024px){
-  .home-hero-left{ min-width:0 !important; }
-  .home-hero-left h1{
-    max-width:16ch !important;
-    font-size:clamp(1.75rem, 7.2vw, 2.5rem) !important;
-    line-height:1.08 !important;
-    letter-spacing:-0.04em !important;
-    overflow-wrap:normal !important;
-    text-wrap:balance;
-  }
-  .home-hero-left p{
-    max-width:48ch !important;
-    font-size:clamp(13px, 1.7vw, 15px) !important;
-    line-height:1.5 !important;
-  }
-  .home-hero-media{
-    height:clamp(144px, 38vw, 240px) !important;
-    min-height:0 !important;
-    max-height:none !important;
-  }
-  .home-hero-image{
-    width:100% !important;
-    height:100% !important;
-    object-fit:cover !important;
-    object-position:center 58% !important;
-  }
-  .home-search-wrap{
-    width:100% !important;
-    max-width:860px !important;
-    margin:12px auto 0 !important;
-    padding:0 clamp(12px, 3.2vw, 24px) !important;
-  }
-  .home-search-wrap > .bg-white{ overflow:visible !important; }
-}
-
-/* Keep the search field and action in one reliable row, including
-   320px screens. Chips remain the existing horizontally scrolling row. */
-@media (max-width:767px){
-  .home-search-wrap > .bg-white > div:first-child{ padding:5px !important; }
-  .home-search-wrap > .bg-white > div:first-child > div > .flex.items-stretch{
-    display:flex !important;
-    flex-wrap:nowrap !important;
-    align-items:center !important;
-    min-width:0 !important;
-    gap:6px !important;
-  }
   .home-search-wrap .flex-1.flex.flex-wrap.items-center{ flex-wrap:nowrap !important; min-width:0 !important; }
   .home-search-wrap #q{
     flex:1 1 0% !important;
@@ -635,58 +148,45 @@ to-white
     height:48px !important;
     margin:0 !important;
     padding:0 !important;
-    border-radius:9px !important;
+    border-radius:12px !important;
     font-size:0 !important;
   }
   .home-search-wrap #suggestions{ max-width:100% !important; }
   .home-hero-left{ padding:18px 16px 8px !important; }
-  .home-hero-left p{ margin-top:7px !important; }
 }
 
-/* ============================================================
-   PHASE 3 — ACTION CARDS + BRANDS CAROUSEL PRESENTATION
-   Scoped to these two homepage modules only.
-   ============================================================ */
+/* ---------- Quick actions ---------- */
 .home-quick-actions{ gap:8px !important; padding:10px 12px !important; }
 .home-quick-actions > .home-action-card{
   box-sizing:border-box !important;
   min-width:0 !important;
-  min-height:64px !important;
-  height:auto !important;
+  min-height:60px !important;
   padding:10px !important;
-  border:1px solid #e2e8f0 !important;
-  border-radius:12px !important;
-  background:#fff !important;
-  box-shadow:0 2px 8px rgba(15,23,42,.045) !important;
   text-align:center !important;
   cursor:pointer !important;
 }
 .home-quick-actions > .home-action-card > span{
   max-width:100% !important;
-  font-size:clamp(11px,1.2vw,13px) !important;
+  font-size:clamp(11px, 1.2vw, 13px) !important;
   line-height:1.3 !important;
   font-weight:700 !important;
-  text-wrap:balance;
   white-space:normal !important;
   overflow-wrap:normal !important;
-  word-break:normal !important;
-  hyphens:none !important;
 }
-.home-quick-actions > .home-action-card > span::after{ display:none !important; }
-.home-quick-actions > .home-action-primary{ background:#E48A2F !important; border-color:#E48A2F !important; box-shadow:0 4px 12px rgba(228,138,47,.18) !important; }
-.home-quick-actions > .home-action-primary > span{ color:#fff !important; }
-.home-quick-actions > .home-action-secondary{ background:#eef3f9 !important; border-color:#d7e1ee !important; }
-.home-quick-actions > .home-action-secondary > span{ color:#0A192F !important; }
-.home-quick-actions > .home-action-supporting > span{ color:#0A192F !important; }
-.home-quick-actions > .home-action-card:hover{ transform:translateY(-1px); border-color:#E48A2F !important; }
-.home-quick-actions > .home-action-primary:hover{ background:#d9781f !important; }
-.home-quick-actions > .home-action-secondary:hover{ background:#e5edf7 !important; }
-.home-quick-actions > .home-action-supporting:hover{ background:#f8fafc !important; }
+@media (max-width:767px){
+  .home-quick-actions{ grid-template-columns:repeat(2, minmax(0,1fr)) !important; }
+  .home-quick-actions > .home-action-card{ min-height:56px !important; }
+}
+@media (max-width:359px){
+  .home-quick-actions{ grid-template-columns:1fr !important; }
+  .home-quick-actions > .home-action-card{ min-height:48px !important; }
+}
 
+/* ---------- Brand carousel geometry ---------- */
 .home-browse-section #brandsPanel{ min-width:0 !important; }
 .home-browse-section #brandsPanel > div:first-child{
   grid-template-columns:44px minmax(0,1fr) 44px !important;
-  gap:8px !important;
+  gap:10px !important;
 }
 .home-browse-section #brandPrev,
 .home-browse-section #brandNext{
@@ -695,27 +195,29 @@ to-white
   width:44px !important;
   min-width:44px !important;
   height:44px !important;
-  border-radius:11px !important;
+  border-radius:12px !important;
   color:#0A192F !important;
+  border:1px solid #DFE7F0 !important;
+  background:#FFFFFF !important;
   box-shadow:0 1px 4px rgba(15,23,42,.05) !important;
   font-size:16px !important;
   line-height:1 !important;
+  transition:transform .14s cubic-bezier(.22,.75,.28,1), box-shadow .14s cubic-bezier(.22,.75,.28,1);
 }
+.home-browse-section #brandPrev:hover:not(:disabled),
+.home-browse-section #brandNext:hover:not(:disabled){ transform:translateY(-1px); }
 .home-browse-section #brandPrev:disabled,
-.home-browse-section #brandNext:disabled{ opacity:.42; cursor:not-allowed; }
-.home-browse-section #brandPrev:focus-visible,
-.home-browse-section #brandNext:focus-visible{ outline:3px solid rgba(228,138,47,.38); outline-offset:2px; }
+.home-browse-section #brandNext:disabled{ opacity:.4; cursor:not-allowed; }
 .home-browse-section .carousel-clip{ min-width:0 !important; touch-action:pan-y; }
-.home-browse-section #brandCarousel{ width:100% !important; gap:8px !important; will-change:transform; }
+.home-browse-section #brandCarousel{ width:100% !important; gap:10px !important; will-change:transform; }
 .home-browse-section #brandCarousel > div{
   box-sizing:border-box !important;
-  flex:0 0 calc((100% - 32px) / 5) !important;
-  width:calc((100% - 32px) / 5) !important;
+  flex:0 0 calc((100% - 40px) / 5) !important;
+  width:calc((100% - 40px) / 5) !important;
   min-width:0 !important;
-  height:102px !important;
-  padding:7px !important;
-  border-radius:10px !important;
-  box-shadow:0 1px 6px rgba(15,23,42,.045) !important;
+  height:104px !important;
+  padding:8px !important;
+  border-radius:12px !important;
 }
 .home-browse-section #brandCarousel > div > .relative.z-10{
   width:100% !important;
@@ -735,7 +237,6 @@ to-white
   -webkit-line-clamp:2 !important;
   font-size:11px !important;
   line-height:1.15 !important;
-  text-wrap:balance;
 }
 .home-browse-section #brandPagination{ gap:3px !important; align-items:center !important; margin-top:2px !important; }
 .home-browse-section #brandPagination .brand-page-dot{
@@ -750,20 +251,15 @@ to-white
   background:transparent;
   cursor:pointer;
 }
-.home-browse-section #brandPagination .brand-page-dot:focus-visible{ outline:2px solid #E48A2F; outline-offset:1px; }
-.home-browse-section #brandPagination .brand-page-dot span{ width:7px; height:7px; border-radius:999px; background:#cbd5e1; transition:all .2s ease; }
+.home-browse-section #brandPagination .brand-page-dot:focus-visible{ outline:2px solid #A95112; outline-offset:1px; }
+.home-browse-section #brandPagination .brand-page-dot span{ width:7px; height:7px; border-radius:999px; background:#CBD5E1; transition:all .2s ease; }
 .home-browse-section #brandPagination .brand-page-dot[aria-current="true"] span{ width:18px; background:#E48A2F; }
 @media (max-width:767px){
-  .home-quick-actions{ grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:8px !important; padding:10px !important; }
-  .home-quick-actions > .home-action-card{ min-height:62px !important; padding:8px !important; }
-  .home-quick-actions > .home-action-card > span{ font-size:11px !important; }
   .home-browse-section > .home-sec-head{ margin-bottom:10px !important; }
-  .home-browse-section{ padding-bottom:8px !important; }
   .home-browse-section #brandsPanel > div:first-child{ display:block !important; }
   .home-browse-section #brandPrev,
   .home-browse-section #brandNext{ display:none !important; }
-  .home-browse-section #brandCarousel > div{ height:96px !important; padding:6px !important; }
-  .home-browse-section #brandCarousel > div > .relative.z-10{ max-width:88px !important; height:42px !important; }
+  .home-browse-section #brandCarousel > div{ height:96px !important; }
 }
 @media (max-width:599px){
   .home-browse-section #brandCarousel > div{ flex-basis:calc((100% - 16px) / 3) !important; width:calc((100% - 16px) / 3) !important; }
@@ -772,12 +268,31 @@ to-white
   .home-browse-section #brandCarousel > div{ flex-basis:calc((100% - 24px) / 4) !important; width:calc((100% - 24px) / 4) !important; }
 }
 @media (min-width:1280px){
-  .home-browse-section #brandCarousel > div{ flex-basis:calc((100% - 40px) / 6) !important; width:calc((100% - 40px) / 6) !important; }
+  .home-browse-section #brandCarousel > div{ flex-basis:calc((100% - 50px) / 6) !important; width:calc((100% - 50px) / 6) !important; }
 }
-@media (max-width:359px){
-  .home-quick-actions{ grid-template-columns:1fr !important; }
-  .home-quick-actions > .home-action-card{ min-height:48px !important; padding:8px 12px !important; }
-  .home-quick-actions > .home-action-card > span{ font-size:12px !important; }
+
+/* ---------- Recommended + featured card sizing ---------- */
+#recommended .vehicle-card > div:first-child{ height:150px !important; max-width:250px !important; width:100%; margin:0 auto !important; }
+#recommended .vehicle-card-body{ padding:12px !important; min-width:0; }
+#recommended .vehicle-card-body > div:first-child{ min-height:26px !important; font-size:14px !important; line-height:1.28 !important; }
+#recommended .text-base.font-bold{ font-size:16px !important; }
+#recommended .vehicle-meta{ font-size:11.5px !important; margin-top:5px !important; gap:6px !important; }
+#recommended .vehicle-meta .vehicle-dot{ width:3px !important; height:3px !important; }
+#recommended .grid[class*="grid-cols-3"] > div{ padding:6px 4px !important; }
+#recommended .grid[class*="grid-cols-3"] > div > div.text-slate-500{ font-size:8.5px !important; }
+#recommended .grid[class*="grid-cols-3"] > div > div.font-semibold{ font-size:10px !important; }
+#recommended .border-t.border-slate-100{ margin-top:6px !important; padding-top:6px !important; }
+#recommended .vehicle-card-body > div[class*="mt-auto"]{ padding-top:8px !important; }
+#recommended button.w-full.h-10{ height:38px !important; font-size:12.5px !important; border-radius:10px !important; }
+@media (max-width:767px){
+  #recommended button.w-full.h-10{ height:44px !important; }
+}
+@media (max-width:420px){
+  #recommended,
+  #featuredShowcase{ min-width:0 !important; }
+  #recommended{ overflow:hidden !important; }
+  #recommended .vehicle-card{ min-width:0 !important; max-width:100% !important; }
+  .home-trust-grid{ gap:10px !important; }
 }
 </style>
 

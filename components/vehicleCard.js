@@ -88,7 +88,7 @@ function badgeBlock(v) {
 
   if (v.is_featured) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-[#E48A2F] text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#E48A2F] text-[#08111F] text-[11px] font-bold uppercase tracking-wide">
 FEATURED
 </div>
 `);
@@ -96,7 +96,7 @@ FEATURED
 
   if (v.is_sponsored) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-[#0B1D3A] text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#0A192F] text-white text-[11px] font-bold uppercase tracking-wide">
 SPONSORED
 </div>
 `);
@@ -104,7 +104,7 @@ SPONSORED
 
   if (v.is_special) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-purple-600 text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#FDF3E7] text-[#A95112] border border-[#E48A2F]/30 text-[11px] font-bold uppercase tracking-wide">
 SPECIAL
 </div>
 `);
@@ -112,13 +112,13 @@ SPECIAL
 
   if (String(v.fuel_type || "").toLowerCase().includes("electric")) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-green-600 text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#E7F6EE] text-[#0E7A4C] text-[11px] font-bold uppercase tracking-wide">
 EV
 </div>
 `);
   } else if (String(v.fuel_type || "").toLowerCase().includes("hybrid")) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-teal-600 text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#EDF4FB] text-[#174779] text-[11px] font-bold uppercase tracking-wide">
 HYBRID
 </div>
 `);
@@ -126,7 +126,7 @@ HYBRID
 
   if (v.roadworthy_certificate) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-[#3B82F6] text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#EDF4FB] text-[#174779] border border-[#245C9F]/25 text-[11px] font-bold uppercase tracking-wide">
 ROADWORTHY
 </div>
 `);
@@ -134,7 +134,7 @@ ROADWORTHY
 
   if (v.certified_pre_owned) {
     badges.push(`
-<div class="px-3 py-1 rounded-full bg-indigo-600 text-white text-[11px] font-semibold uppercase tracking-wide">
+<div class="px-3 py-1 rounded-full bg-[#0A192F]/5 text-[#0A192F] border border-[#0A192F]/15 text-[11px] font-bold uppercase tracking-wide">
 CERTIFIED
 </div>
 `);
@@ -153,7 +153,7 @@ function badgeBlockInline(v) {
 
   if (v.is_featured) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-[#E48A2F] text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#E48A2F] text-[#08111F] text-[10px] font-bold uppercase tracking-wide">
 FEATURED
 </span>
 `);
@@ -161,7 +161,7 @@ FEATURED
 
   if (v.is_sponsored) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-[#0B1D3A] text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#0A192F] text-white text-[10px] font-bold uppercase tracking-wide">
 SPONSORED
 </span>
 `);
@@ -169,7 +169,7 @@ SPONSORED
 
   if (v.is_special) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-purple-600 text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#FDF3E7] text-[#A95112] border border-[#E48A2F]/30 text-[10px] font-bold uppercase tracking-wide">
 SPECIAL
 </span>
 `);
@@ -177,13 +177,13 @@ SPECIAL
 
   if (String(v.fuel_type || "").toLowerCase().includes("electric")) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-green-600 text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#E7F6EE] text-[#0E7A4C] text-[10px] font-bold uppercase tracking-wide">
 EV
 </span>
 `);
   } else if (String(v.fuel_type || "").toLowerCase().includes("hybrid")) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-teal-600 text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#EDF4FB] text-[#174779] text-[10px] font-bold uppercase tracking-wide">
 HYBRID
 </span>
 `);
@@ -191,7 +191,7 @@ HYBRID
 
   if (v.roadworthy_certificate) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-[#3B82F6] text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#EDF4FB] text-[#174779] border border-[#245C9F]/25 text-[10px] font-bold uppercase tracking-wide">
 ROADWORTHY
 </span>
 `);
@@ -199,7 +199,7 @@ ROADWORTHY
 
   if (v.certified_pre_owned) {
     badges.push(`
-<span class="px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-semibold uppercase tracking-wide">
+<span class="px-2.5 py-0.5 rounded-full bg-[#0A192F]/5 text-[#0A192F] border border-[#0A192F]/15 text-[10px] font-bold uppercase tracking-wide">
 CERTIFIED
 </span>
 `);
@@ -211,7 +211,7 @@ CERTIFIED
 
 function sellerBadge(v) {
   return `
-<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#E48A2F]/10 text-[#E48A2F] border border-[#E48A2F]/20 text-[11px] font-semibold">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#FDF3E7] text-[#A95112] border border-[#E48A2F]/30 text-[11px] font-bold">
 <svg class="w-3 h-3 flex-shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24" aria-hidden="true">
 <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
 </svg>
@@ -743,8 +743,8 @@ onclick="viewVehicle('${v.id}')">
   flex-shrink-0
   w-[260px]
   h-[170px]
-  bg-slate-100
-  rounded-lg
+  vehicle-card-media
+  rounded-xl
   overflow-hidden
   ">
     <img
@@ -769,7 +769,7 @@ onclick="viewVehicle('${v.id}')">
     </div>
 
     <div class="mt-1 flex flex-col gap-0.5">
-      <div class="text-base font-bold ${v.is_featured ? 'text-[#E48A2F]' : 'text-[#3B82F6]'} tracking-tight">
+      <div class="text-base font-bold ${v.is_featured ? 'text-[#A95112]' : 'text-[#0A192F]'} tracking-tight">
         ${formatPrice(v.price)}
       </div>
       ${priceReductionBlock(v)}
@@ -852,7 +852,7 @@ data-expanded="false"
 onclick="viewVehicle('${v.id}')">
 
   <!-- IMAGE -->
-  <div class="relative overflow-hidden aspect-[4/3] bg-slate-100">
+  <div class="relative overflow-hidden aspect-[4/3] vehicle-card-media">
     <img
       src="${v.image_url || imageFallback}"
       width="400"
@@ -877,7 +877,7 @@ onclick="viewVehicle('${v.id}')">
     </div>
 
     <div class="mt-1 flex flex-col gap-0.5">
-      <div class="text-base font-bold ${v.is_featured ? 'text-[#E48A2F]' : 'text-[#3B82F6]'} tracking-tight">
+      <div class="text-base font-bold ${v.is_featured ? 'text-[#A95112]' : 'text-[#0A192F]'} tracking-tight">
         ${formatPrice(v.price)}
       </div>
       ${priceReductionBlock(v)}
@@ -916,7 +916,7 @@ onclick="viewVehicle('${v.id}')">
     <div class="mt-auto pt-2">
       <button
         onclick="event.stopPropagation(); viewVehicle('${v.id}')"
-        class="w-full h-10 group cursor-pointer flex items-center justify-center gap-3 rounded-[12px] font-semibold text-[13px] transition-all duration-300 ${v.is_featured ? 'bg-[#E48A2F] hover:bg-[#D67E2C] text-white' : 'bg-[#005BBF] hover:bg-[#004FA8] text-white'}"
+        class="w-full h-10 group cursor-pointer flex items-center justify-center gap-3 rounded-[12px] font-bold text-[13px] transition-all duration-300 ${v.is_featured ? 'bg-[#E48A2F] hover:bg-[#D97822] text-[#08111F]' : 'bg-[#0A192F] hover:bg-[#13233D] text-white'}"
       >
         <span class="
           relative
